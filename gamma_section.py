@@ -659,11 +659,18 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
     show_volume = st.checkbox("Mostra profilo volumi opzioni", value=True,
                               key="spx_show_option_volume")
     volume_expiry = None
+    comparison_mode = "Volume opzioni"
     if show_volume:
         available_volume = list(volume_groups)
         if available_volume:
-            volume_expiry = st.radio("Scadenza profilo volumi", available_volume,
-                                     horizontal=True, key="spx_option_volume_expiry")
+            expiry_col, mode_col = st.columns(2, gap="small")
+            with expiry_col:
+                volume_expiry = st.radio("Scadenza profilo di confronto", available_volume,
+                                         horizontal=True, key="spx_option_volume_expiry")
+            with mode_col:
+                from option_comparison import COMPARISON_MODES
+                comparison_mode = st.selectbox("Profilo di confronto", COMPARISON_MODES,
+                                               key="spx_option_comparison_mode")
         else:
             st.info("Profilo volumi N/D per la fotografia selezionata.")
     profile_cols = st.columns(3 if volume_expiry else 2, gap='small')
@@ -869,8 +876,17 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
 
     if volume_expiry:
         with profile_cols[2]:
-            render_volume_profile(volume_groups[volume_expiry], volume_expiry, offset,
-                                  grid_levels=grid_levels, show_grid=show_percent_lines)
+            if comparison_mode == "Volume opzioni":
+                render_volume_profile(volume_groups[volume_expiry], volume_expiry, offset,
+                                      grid_levels=grid_levels, show_grid=show_percent_lines)
+            else:
+                from option_comparison import build_comparison, render_comparison
+                try:
+                    comparison = build_comparison(snap, visual_profiles[volume_expiry])
+                    render_comparison(comparison, comparison_mode, volume_expiry, offset,
+                                      grid_levels=grid_levels, show_grid=show_percent_lines)
+                except (ValueError, KeyError, TypeError, OverflowError) as exc:
+                    st.warning(f"Profilo di confronto non disponibile: {exc}. NET GAMMA invariato.")
     
     # Tutti i controlli di qualità e la metodologia restano consultabili,
     # senza duplicare lunghi paragrafi nel percorso operativo principale.
