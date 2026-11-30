@@ -625,7 +625,25 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
         if es_quote and es_quote.get("error"):
             with st.expander("Diagnostica fonti prezzo ES", expanded=False):
                 st.caption(str(es_quote["error"]))
-    profile_cols = st.columns(2, gap='small')
+    # Third profile is strictly optional and independent from Gamma calculations.
+    from option_volume_profile import build_volume_profiles, render_volume_profile
+    volume_groups = {}
+    try:
+        volume_groups = build_volume_profiles(snap, visual_profiles)
+    except (ValueError, TypeError, KeyError, OverflowError):
+        # A volume-only issue must never block the original charts or Pine.
+        pass
+    show_volume = st.checkbox("Mostra profilo volumi opzioni", value=False,
+                              key="spx_show_option_volume")
+    volume_expiry = None
+    if show_volume:
+        available_volume = list(volume_groups)
+        if available_volume:
+            volume_expiry = st.radio("Scadenza profilo volumi", available_volume,
+                                     horizontal=True, key="spx_option_volume_expiry")
+        else:
+            st.info("Profilo volumi N/D per la fotografia selezionata.")
+    profile_cols = st.columns(3 if volume_expiry else 2, gap='small')
     for (title, expiry), profile_col in zip(
             [('0DTE', day), ('Weekly', weekly_exp)], profile_cols):
         with profile_col:
@@ -843,6 +861,10 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                         + " Fonte Yahoo ES=F: possibile differenza rispetto a TV ES1!."
                     )
 
+    if volume_expiry:
+        with profile_cols[2]:
+            render_volume_profile(volume_groups[volume_expiry], volume_expiry, offset)
+    
     # Tutti i controlli di qualità e la metodologia restano consultabili,
     # senza duplicare lunghi paragrafi nel percorso operativo principale.
     with st.expander("Dettagli tecnici NET GAMMA · fonti e metodo", expanded=False):
@@ -966,6 +988,14 @@ La sensibilità delle opzioni non è fissa. Può cambiare perché:
         # Griglia grafica opzionale: picco reale, riferimento SPX traslato in ES.
         from pine_gamma_grid import append_gamma_grid
         script = append_gamma_grid(script, ref + offset, weekly_only=weekly_only)
+        # Export independent optional volume overlay using exactly the same CSV.
+        if volume_groups:
+            from option_volume_profile import append_volume_pine
+            try:
+                script = append_volume_pine(script, volume_groups, offset,
+                                            weekly_only=weekly_only)
+            except (ValueError, TypeError, KeyError, OverflowError) as exc:
+                st.caption(f"Profilo volumi Pine non incluso: {exc}. NET GAMMA invariato.")
         # Net Gamma resta invariato. Overlay GEX facoltativo e separato.
         from mercati.pine_ui import prepare_pine_with_csv_gex
         script = prepare_pine_with_csv_gex(
