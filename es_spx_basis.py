@@ -21,8 +21,8 @@ def previous_cash_session(target: date, sessions: list[date]) -> date | None:
 def calculate_basis(es: pd.Series, spx: pd.Series, target: date) -> dict:
     """Allinea per istante le chiusure delle barre a 15m, 09:30-16:00 ET.
 
-    Non presume che la seduta precedente sia un giorno lavorativo standard:
-    viene selezionata dalle sedute realmente presenti in entrambe le serie.
+    Il calendario XNYS determina la sessione precedente e gli orari reali.
+    Se i dati di quella sessione mancano, non si ripiega su una data più vecchia.
     """
     if es.empty or spx.empty:
         raise ValueError('Serie ES o SPX vuota')
@@ -35,24 +35,33 @@ def calculate_basis(es: pd.Series, spx: pd.Series, target: date) -> dict:
     b = pd.to_numeric(b, errors='coerce').rename('SPX')
     aligned = pd.concat([a, b], axis=1, join='inner').dropna().sort_index()
     aligned = aligned[~aligned.index.duplicated(keep='last')]
-    aligned = aligned[(aligned.index.time >= time(9, 30)) & (aligned.index.time < time(16, 0))]
-    aligned = aligned[aligned.index.date < target]
-    days = sorted(set(aligned.index.date))
-    ref_day = previous_cash_session(target, days)
-    if ref_day is None:
-        raise ValueError('Nessuna seduta precedente con dati ES/SPX allineati')
-    bars = aligned[aligned.index.date == ref_day].copy()
-    # Sessione ordinaria completa: 26 barre da 15 minuti; i provider possono
-    # omettere la prima barra, o l'ultima, quindi esigiamo almeno 20.
-    if len(bars) < 20:
-        raise ValueError(f'Seduta {ref_day}: solo {len(bars)} barre allineate, insufficienti (minimo 20)')
-    if bars.index[0].time() > time(9, 45) or bars.index[-1].time() < time(15, 30):
+    from spx_csv_session import cash_calendar
+    calendar = cash_calendar(target)
+    schedule = calendar.schedule
+    prior = schedule[schedule.index.date < target]
+    if prior.empty:
+        raise ValueError('Nessuna seduta cash precedente verificabile')
+    ref_day = prior.index[-1].date()
+    opening = prior.iloc[-1]['open'].tz_convert(ET)
+    closing = prior.iloc[-1]['close'].tz_convert(ET)
+    grid = pd.date_range(opening, closing, freq='15min', inclusive='left')
+    if len(grid) == 0:
+        raise ValueError('Orario cash XNYS non verificabile')
+    bars = aligned.loc[aligned.index.isin(grid)].copy()
+    expected = len(grid)
+    # Keep ordinary coverage policy; require every scheduled bar on short days.
+    minimum = expected if expected < 26 else 20
+    if len(bars) < minimum:
+        raise ValueError(f'Seduta {ref_day}: {len(bars)}/{expected} barre allineate, insufficienti (minimo {minimum})')
+    if bars.index[0] > opening + timedelta(minutes=15) or bars.index[-1] < closing - timedelta(minutes=30):
         raise ValueError('Dati cash incompleti all’inizio o alla fine della seduta')
     bars['ES-SPX'] = bars['ES'] - bars['SPX']
     return {
         'reference_date': ref_day,
         'basis': float(bars['ES-SPX'].mean()),
         'bar_count': len(bars),
+        'expected_bar_count': expected,
+        'early_close': expected < 26,
         'minimum': float(bars['ES-SPX'].min()),
         'maximum': float(bars['ES-SPX'].max()),
         'last': float(bars['ES-SPX'].iloc[-1]),

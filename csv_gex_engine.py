@@ -426,15 +426,20 @@ def analyze_csv_gex(blob: bytes, symbol: str, iv_mode="auto", *,
     presence = _raw_field_presence(blob, accepted)
     cal = _calendar(captured)
     target = _target_expiries(captured, cal)
+    if symbol.upper() == "SPX":
+        from spx_csv_session import spx_csv_session
+        _, operational_day, operational_weekly = spx_csv_session(captured)
+        target = {"0DTE": operational_day, "Weekly": operational_weekly}
     csv_last = spot
     spot_info = {"method":"CSV_LAST","certified":False}
     ny_stamp = captured.astimezone(NY)
     session = cal.sessions.get(ny_stamp.date())
     before_open = (ny_stamp.time() < session.open if session else True)
-    if symbol.upper() == "SPX" and before_open:
-        if target["0DTE"] != captured.astimezone(NY).date():
-            raise ValueError("GEX SPX pre-USA N/D: nessuna scadenza 0DTE della seduta corrente.")
+    if (symbol.upper() == "SPX" and before_open
+            and target["0DTE"] == captured.astimezone(NY).date()):
         spot, spot_info = _premarket_spx_spot(doc["data"]["options"], target["0DTE"])
+    # Weekend/holiday captures use CSV Last only, not a fabricated premarket spot.
+    # Valuation time remains captured, even when expiries belong to the next session.
     unit, unit_note = _iv_normalization(
         doc["data"]["options"], presence, iv_mode,
         spot=spot, captured=captured, cal=cal, target_expiries=target,

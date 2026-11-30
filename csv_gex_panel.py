@@ -705,6 +705,15 @@ def render(payload: bytes | None, symbol: str | None, *, es_spx_basis=None) -> N
     # rimangono consultabili, senza duplicare paragrafi sullo schermo.
     reports = info["reports"]
     report = reports.get("0DTE") or {}
+    if symbol == "SPX":
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        photo_day = datetime.fromisoformat(info["timestamp_utc"]).astimezone(ZoneInfo("America/New_York")).date()
+        operational = report.get("expiry")
+        if operational and operational != photo_day.isoformat():
+            st.warning(f"Fotografia precedente ({photo_day:%d/%m/%Y} New York) · "
+                       f"seduta operativa {operational}. GEX calcolato al timestamp originale del CSV, "
+                       "non aggiornato alla seduta operativa.")
     spot_info = info.get("spot_info") or {}
     basis_available = (
         symbol != "SPX"

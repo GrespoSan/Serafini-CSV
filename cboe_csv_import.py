@@ -217,6 +217,18 @@ def csv_to_snapshot(payload, symbol="SPX"):
     else:
         reference = spot - change
         reference_method = "Last meno Change Cboe (sessione cash USA)"
+    # SPX: after cash close, analyze the next non-concluded cash session.
+    # Last is the last cash close; Last-Change would refer one session too far back.
+    if symbol == "SPX":
+        from spx_csv_session import spx_csv_session
+        try:
+            photo_day, operational_day, operational_weekly = spx_csv_session(recorded)
+        except (ValueError, TypeError, KeyError, RuntimeError) as exc:
+            raise InvalidCboeCSV(f"Calendario SPX non verificabile: {exc}") from exc
+        if operational_day != photo_day:
+            reference = spot
+            reference_method = ("Last Cboe della fotografia precedente; "
+                                "riferimento cash per la prossima seduta, da verificare")
     header_at, strike_index, columns = _get_csv_fields(lines)
     options = []
     seen = set()
@@ -291,9 +303,9 @@ def csv_to_snapshot(payload, symbol="SPX"):
     from volatility_levels import weekly_expiry
     market_day = ny_timestamp.date()
     coverage = {}
-    if symbol == "SPX" and market_day.weekday() < 5:
-        for label, expiry in (("0DTE", market_day),
-                              ("Weekly", weekly_expiry(market_day))):
+    if symbol == "SPX":
+        for label, expiry in (("0DTE", operational_day),
+                              ("Weekly", operational_weekly)):
             price_levels = set()
             for item in options:
                 match = pattern.fullmatch(item["option"])
@@ -327,6 +339,8 @@ def csv_to_snapshot(payload, symbol="SPX"):
             "prior_close_spx": reference,
             "reference_is_preopen_last": before_cash_open,
             "reference_market_day_ny": market_day.isoformat(),
+            "operational_day_ny": (operational_day.isoformat() if symbol == "SPX"
+                                   else market_day.isoformat()),
             "coverage_by_expiry": coverage,
             "contracts": len(options),
             "unsupported_contracts_excluded": omitted,

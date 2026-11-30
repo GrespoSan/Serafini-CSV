@@ -221,11 +221,23 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
         "RIPETUTO": "timestamp ripetuto",
         "NON VERIFICABILE": "non verificabile",
     }[quality]
-    # Si usa la data dello snapshot per gli esempi e per impedire look-ahead.
+    # CSV: UTC is the real capture time, not the market session date.
+    provenance = snap.get('_import_provenance') or {}
+    csv_session = provenance.get('timestamp_utc_converted') is True
     try:
-        day = date.fromisoformat(choice.split('SPX_CBOE_')[1][:8][:4] + '-' + choice.split('SPX_CBOE_')[1][4:6] + '-' + choice.split('SPX_CBOE_')[1][6:8])
-    except Exception:
-        st.error('Data dello snapshot non riconosciuta nel nome del file.')
+        if csv_session:
+            from spx_csv_session import spx_csv_session
+            captured = datetime.strptime(timestamp, '%Y-%m-%d %H:%M:%S').replace(tzinfo=ZoneInfo('UTC'))
+            photo_day, day, _ = spx_csv_session(captured)
+            st.caption(f"Fotografia Cboe: {captured.astimezone(ZoneInfo('Europe/Rome')):%d/%m/%Y %H:%M} Roma · "
+                       f"Seduta operativa: {day:%d/%m/%Y}")
+            if photo_day != day:
+                st.warning(f"Fotografia della seduta precedente ({photo_day:%d/%m/%Y} New York): "
+                           f"scadenze riferite al {day:%d/%m/%Y}, dati NON aggiornati alla seduta operativa.")
+        else:
+            day = date.fromisoformat(choice.split('SPX_CBOE_')[1][:8][:4] + '-' + choice.split('SPX_CBOE_')[1][4:6] + '-' + choice.split('SPX_CBOE_')[1][6:8])
+    except Exception as exc:
+        st.error(f'Data operativa dello snapshot non verificabile: {exc}')
         return
     previous = snap['data'].get('prev_day_close')
     @st.cache_data(ttl=3600, show_spinner=False)
@@ -240,7 +252,7 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
     technical_notes = []
     st.markdown('**Differenziale ES − SPX (sessione precedente)**')
     basis_key = f'basis_override_{day.isoformat()}'
-    attempt_key = f'basis_auto_attempted_{day.isoformat()}'
+    attempt_key = f'basis_auto_calendar_v2_attempted_{day.isoformat()}'
     if 'auto_basis_results' not in st.session_state:
         st.session_state.auto_basis_results = {}
 
@@ -312,6 +324,9 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                    '. Puoi inserire manualmente il differenziale.')
     auto_result = st.session_state.auto_basis_results.get(day.isoformat())
     if auto_result:
+        if auto_result.get('early_close'):
+            st.caption(f"Seduta precedente {auto_result['reference_date']:%d/%m/%Y} · "
+                       f"chiusura anticipata · {auto_result['bar_count']}/{auto_result['expected_bar_count']} barre allineate.")
         technical_notes.append(
             f"**Differenziale automatico.** Proposta {auto_result['basis']:.2f} punti, "
             f"arrotondata a {int(Decimal(str(auto_result['basis'])).quantize(Decimal('1'), rounding=ROUND_HALF_UP))} punti · "
@@ -323,9 +338,9 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
         offset = None if not offset_txt.strip() else float(offset_txt.replace(',', '.'))
     except ValueError:
         st.error('Differenziale non numerico'); return
-    weekly_exp = weekly_expiry(day)
     if day.weekday() >= 5:
         st.error('Snapshot in giorno non operativo: scegliere manualmente una giornata valida.'); return
+    weekly_exp = weekly_expiry(day)
     st.caption(f"**Scadenze:** 0DTE {day:%d/%m/%Y} · Weekly {weekly_exp:%d/%m/%Y}")
     technical_notes.append(
         "Selezione Weekly Serafini: dal lunedì al giovedì venerdì corrente; "
