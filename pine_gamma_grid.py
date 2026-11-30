@@ -31,8 +31,8 @@ ngGridPeak(array<float> prices, array<float> values, float coreLo, float coreHi)
                     bestStrength := g
     [bestPrice, bestStrength]
 
-ngGridDraw(float peak, float bottom, float top) =>
-    if not na(peak) and not na(bottom) and not na(top) and top >= bottom
+ngGridDraw(float peak, float bottom, float top, int labelX) =>
+    if not na(peak) and not na(bottom) and not na(top) and not na(labelX) and top >= bottom
         // The nearest grid line to the previous SPX close projected onto ES
         // is the conventional 0%. The strongest real gamma strike is on-grid.
         float zero = peak + math.round((ngGridReference - peak) / ngGridStep) * ngGridStep
@@ -51,7 +51,7 @@ ngGridDraw(float peak, float bottom, float top) =>
                 array.push(ngGridLines, gl)
                 string pct = str.replace_all(str.tostring(float(k * 50), "0.00"), ".", ",") + "%"
                 string detail = "Griglia convenzionale in punti ES; non un rendimento. Picco: " + str.tostring(peak, format.mintick) + " | Zero: " + str.tostring(zero, format.mintick)
-                label lb = label.new(chart.left_visible_bar_time, y, pct, xloc=xloc.bar_time, yloc=yloc.price, style=label.style_label_left, color=color.new(color.black, 100), textcolor=ngGridColor, size=labelTextSize, tooltip=detail)
+                label lb = label.new(labelX, y, pct, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_center, color=color.new(color.black, 100), textcolor=ngGridColor, size=labelTextSize, tooltip=detail)
                 array.push(ngGridLabels, lb)
 
 if barstate.islast
@@ -91,8 +91,22 @@ _DAILY = '''
             gridTop := na(gridTop) ? dHigh : math.max(gridTop, dHigh)
 '''
 
-_DRAW = '''
-        ngGridDraw(gridPeak, gridBottom, gridTop)
+_DRAW_BOTH = '''
+        // Midpoint between the two profile baselines; single-profile fallbacks.
+        int gridLabelX = na
+        if showCurrentOdte and showCurrentWeekly
+            gridLabelX := bar_index + offsetOdte + int(math.round(offsetWeekly / 2.0))
+        else if showCurrentWeekly
+            gridLabelX := bar_index + offsetOdte + offsetWeekly - 12
+        else if showCurrentOdte
+            gridLabelX := bar_index + offsetOdte + 12
+        if not na(gridLabelX)
+            ngGridDraw(gridPeak, gridBottom, gridTop, math.min(gridLabelX, bar_index + 480))
+'''
+
+_DRAW_WEEKLY_ONLY = '''
+        if showCurrentWeekly
+            ngGridDraw(gridPeak, gridBottom, gridTop, bar_index + offsetWeekly - 12)
 '''
 
 
@@ -111,4 +125,5 @@ def append_gamma_grid(code: str, reference_es: float, *, weekly_only: bool = Fal
     code = code.replace("max_labels_count=20", "max_labels_count=90", 1)
     return (code.rstrip() + "\n" + _INPUTS
             + f"\nfloat ngGridReference = {reference:.8f}\n"
-            + _FUNCTIONS + _WEEKLY + ("" if weekly_only else _DAILY) + _DRAW)
+            + _FUNCTIONS + _WEEKLY + ("" if weekly_only else _DAILY)
+            + (_DRAW_WEEKLY_ONLY if weekly_only else _DRAW_BOTH))
