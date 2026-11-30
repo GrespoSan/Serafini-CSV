@@ -963,6 +963,9 @@ La sensibilità delle opzioni non è fissa. Può cambiare perché:
                 "Non viene generato alcun profilo 0DTE; non è una "
                 "conferma operativa di mercato aperto."
             )
+        # Griglia grafica opzionale: picco reale, riferimento SPX traslato in ES.
+        from pine_gamma_grid import append_gamma_grid
+        script = append_gamma_grid(script, ref + offset, weekly_only=weekly_only)
         # Net Gamma resta invariato. Overlay GEX facoltativo e separato.
         from mercati.pine_ui import prepare_pine_with_csv_gex
         script = prepare_pine_with_csv_gex(
