@@ -673,6 +673,8 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                                                key="spx_option_comparison_mode")
         else:
             st.info("Profilo volumi N/D per la fotografia selezionata.")
+    from gamma_chart_layout import profile_header, common_price_layout, apply_common_price_layout
+    price_layout = common_price_layout(visual_profiles, offset, ref, es_quote)
     profile_cols = st.columns(3 if volume_expiry else 2, gap='small')
     for (title, expiry), profile_col in zip(
             [('0DTE', day), ('Weekly', weekly_exp)], profile_cols):
@@ -688,19 +690,6 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                 (f'{acquisition_label} · download ore {download_clock} Roma'
                  if download_clock else f'{acquisition_label} · ora download non disponibile')
             )
-            # Data e ora della fotografia evidenziate: nessuna conversione
-            # del timestamp Cboe privo di fuso, né modifica ai Gamma.
-            from html import escape as _html_escape
-            st.markdown(
-                f'<div style="font-size:1.3rem;line-height:1.32;'
-                f'font-weight:700;margin:0 0 0.4rem">'
-                f'{_html_escape(title)} — RILEVAMENTO '
-                f'<span style="color:#55d5f6">'
-                f'{day:%d/%m/%Y} · {_html_escape(capture_info)}</span>'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-            st.caption(f"**Scadenza opzioni:** {expiry:%d/%m/%Y}")
             technical_notes.append(
                 f"**{title} · fonte.** Scadenza {expiry:%d/%m/%Y} · "
                 f"timestamp originale Cboe {timestamp or 'N/D'} "
@@ -711,10 +700,13 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                 continue
             visual = visual_profiles.get(title, result)
             extra_count = len(visual.get('rows', [])) - len(result['rows'])
-            st.caption(
+            profile_header(
+                f"{title} — RILEVAMENTO", f"**Scadenza opzioni:** {expiry:%d/%m/%Y}",
                 f"**{len(result['rows'])} strike originali (25+25)**"
-                + (f" · +{extra_count} per il solo grafico" if extra_count else "")
+                + (f" · +{extra_count} per il solo grafico" if extra_count else ""),
+                highlight=f"{day:%d/%m/%Y} · {capture_info}",
             )
+            coverage_notices = []
             technical_notes.append(
                 f"**{title} · profondità CSV:** {result['contracts']} contratti · "
                 f"{result['available_strikes']} strike disponibili · "
@@ -746,16 +738,14 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                            "grafico, senza interpolazioni" if omitted else "")
                     )
                     if not covered:
-                        st.warning(
+                        coverage_notices.append(("warning",
                             f"**{title}: copertura strike incompleta.** "
                             "La fascia richiesta non è interamente "
-                            "rappresentata nel CSV; vedi dettagli tecnici."
-                        )
+                            "rappresentata nel CSV; vedi dettagli tecnici."))
                     if omitted:
-                        st.caption(
+                        coverage_notices.append(("caption",
                             f"{title}: {omitted} strike Cboe esclusi solo "
-                            "dal disegno per il limite grafico."
-                        )
+                            "dal disegno per il limite grafico."))
             records = [{**r, 'strike_es': r['strike_spx'] + offset if offset is not None else None} for r in visual['rows']]
             import pandas as pd
             frame = pd.DataFrame(records)
@@ -829,7 +819,10 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                     offset is not None and math.isfinite(offset)
                 ),
             )
+            apply_common_price_layout(fig, price_layout)
             st.plotly_chart(fig, width="stretch", key=f'gamma_net_{title}_{choice}')
+            for notice_kind, notice_text in coverage_notices:
+                (st.warning if notice_kind == "warning" else st.caption)(notice_text)
             if quote_overlay.get("shown") and quote_overlay.get("outside_strikes"):
                 st.caption(
                     "Prezzo ES Yahoo fuori dalla copertura strike del "
@@ -878,13 +871,15 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
         with profile_cols[2]:
             if comparison_mode == "Volume opzioni":
                 render_volume_profile(volume_groups[volume_expiry], volume_expiry, offset,
-                                      grid_levels=grid_levels, show_grid=show_percent_lines)
+                                      grid_levels=grid_levels, show_grid=show_percent_lines,
+                                      price_layout=price_layout)
             else:
                 from option_comparison import build_comparison, render_comparison
                 try:
                     comparison = build_comparison(snap, visual_profiles[volume_expiry])
                     render_comparison(comparison, comparison_mode, volume_expiry, offset,
-                                      grid_levels=grid_levels, show_grid=show_percent_lines)
+                                      grid_levels=grid_levels, show_grid=show_percent_lines,
+                                      price_layout=price_layout)
                 except (ValueError, KeyError, TypeError, OverflowError) as exc:
                     st.warning(f"Profilo di confronto non disponibile: {exc}. NET GAMMA invariato.")
     

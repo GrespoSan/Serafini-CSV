@@ -96,7 +96,7 @@ def top_overlap(rows, n=5):
     return overlap, total
 
 
-def render_comparison(group, mode, name, offset, *, grid_levels=(), show_grid=False):
+def render_comparison(group, mode, name, offset, *, grid_levels=(), show_grid=False, price_layout=None):
     import streamlit as st
     import plotly.graph_objects as go
     from gamma_price_grid import add_gamma_price_grid
@@ -104,9 +104,11 @@ def render_comparison(group, mode, name, offset, *, grid_levels=(), show_grid=Fa
     shift = float(offset) if offset is not None and isfinite(float(offset)) else 0.0
     rows = group["rows"]
     y = [r["strike_spx"] + shift for r in rows]
-    st.markdown("### " + mode.upper() + " · " + name)
-    st.caption("Scadenza " + date.fromisoformat(group["expiry"]).strftime("%d/%m/%Y")
-               + " · stessa fotografia Cboe · " + str(len(rows)) + " strike")
+    from gamma_chart_layout import profile_header, apply_common_price_layout
+    profile_header(mode.upper() + " · " + name,
+                   "**Scadenza opzioni:** " + date.fromisoformat(group["expiry"]).strftime("%d/%m/%Y"),
+                   f"**{len(rows)} strike** · stessa fotografia Cboe")
+    summary = None
     fig = go.Figure()
     if mode == "Effetto della ponderazione Gamma":
         if not group["effect_available"]:
@@ -128,7 +130,7 @@ def render_comparison(group, mode, name, offset, *, grid_levels=(), show_grid=Fa
         xlabel = "Variazione peso relativo (punti percentuali)"
         chart_title = "MENO PESO ← / PIÙ PESO →"
         overlap, count = top_overlap(rows)
-        st.caption(f"Picchi NET GAMMA ritrovati senza Gamma: {overlap}/{count}"
+        summary = (f"Picchi NET GAMMA ritrovati senza Gamma: {overlap}/{count}"
                    + f" · inversioni di segno: {sum(r['sign_flip'] for r in rows)}.")
         description = ("Peso = valore assoluto del saldo per strike diviso per la somma "
                        "dei valori assoluti su tutti gli strike visualizzati. "
@@ -173,5 +175,10 @@ def render_comparison(group, mode, name, offset, *, grid_levels=(), show_grid=Fa
                       legend=dict(orientation="h"))
     fig.add_vline(x=0, line_width=1, line_color="#b7bec8")
     add_gamma_price_grid(fig, grid_levels, y, show_lines=show_grid)
+    apply_common_price_layout(fig, price_layout)
     st.plotly_chart(fig, width="stretch", key="spx_option_comparison_" + mode)
+    if summary:
+        st.caption(summary)
+    else:
+        st.caption("Call blu · Put rosse")
     st.caption(description)

@@ -35,7 +35,7 @@ def build_volume_profiles(snapshot, visual_profiles):
     return result
 
 
-def render_volume_profile(group, name, offset, *, grid_levels=(), show_grid=False):
+def render_volume_profile(group, name, offset, *, grid_levels=(), show_grid=False, price_layout=None):
     import streamlit as st
     import plotly.graph_objects as go
     shift = float(offset) if offset is not None and isfinite(float(offset)) else 0.0
@@ -44,9 +44,10 @@ def render_volume_profile(group, name, offset, *, grid_levels=(), show_grid=Fals
     calls = [r["call_volume"] for r in rows]
     puts = [r["put_volume"] for r in rows]
     peak = max(1.0, *calls, *puts)
-    st.markdown("### VOLUMI OPZIONI · " + name)
-    st.caption("Scadenza " + date.fromisoformat(group["expiry"]).strftime("%d/%m/%Y")
-               + " · stessa fotografia Cboe · contratti negoziati")
+    from gamma_chart_layout import profile_header, apply_common_price_layout
+    profile_header("VOLUMI OPZIONI · " + name,
+                   "**Scadenza opzioni:** " + date.fromisoformat(group["expiry"]).strftime("%d/%m/%Y"),
+                   f"**{len(rows)} strike** · stessa fotografia Cboe")
     fig = go.Figure()
     for values, sign, color, title in ((calls, 1, "#568aff", "Call"),
                                         (puts, -1, "#e45757", "Put")):
@@ -67,7 +68,9 @@ def render_volume_profile(group, name, offset, *, grid_levels=(), show_grid=Fals
     fig.add_vline(x=0, line_width=1, line_color="#b7bec8")
     from gamma_price_grid import add_gamma_price_grid
     add_gamma_price_grid(fig, grid_levels, y, show_lines=show_grid)
+    apply_common_price_layout(fig, price_layout)
     st.plotly_chart(fig, width="stretch", key="spx_raw_volume_profile")
+    st.caption("Call blu · Put rosse")
     st.caption("Volume lordo Call/Put, non flusso netto di acquisti/vendite. "
                "Nessuna ponderazione Gamma o Open Interest.")
 
