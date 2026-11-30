@@ -57,6 +57,35 @@ class GexCSVExportTests(unittest.TestCase):
         self.assertIn(SHA[:16], result)
         self.assertIn("non livelli operativi certificati", result)
 
+    def test_coincident_walls_both_expiries_single_combined_label(self):
+        saved, source = fixture()
+        report, allowed = validate_result(saved, source, "decimal")
+        for group in allowed.values():
+            group["put_wall"] = group["call_wall"]
+        output = append_csv_gex(BASE, report, allowed, price_shift=12.0)
+        self.assertIn('"0DTE GEX Call + Put Wall "', output)
+        self.assertIn('"Weekly GEX Call + Put Wall "', output)
+        self.assertNotIn('"0DTE GEX Put Wall "', output)
+        self.assertNotIn('"Weekly GEX Call Wall "', output)
+        self.assertEqual(output.count("label.new(chart.left_visible_bar_time"), 4)
+        self.assertEqual(output.count("line gl = line.new("), 4)
+        self.assertIn("color.rgb(56,189,248)", output)
+        self.assertIn("float _csvGex0Call = 114.25", output)
+        self.assertIn("float _csvGex0Put = 114.25", output)
+
+    def test_coincident_projected_prices_and_missing_wall(self):
+        saved, source = fixture(only="0DTE")
+        report, allowed = validate_result(saved, source, "decimal")
+        group = allowed["0DTE"]
+        group.update(call_wall=102.251, put_wall=102.252)
+        output = append_csv_gex(BASE, report, allowed)
+        self.assertIn('"0DTE GEX Call + Put Wall "', output)
+        self.assertEqual(output.count("line gl = line.new("), 2)
+        group["put_wall"] = None
+        output = append_csv_gex(BASE, report, allowed)
+        self.assertIn('"0DTE GEX Call Wall "', output)
+        self.assertNotIn("Call + Put Wall", output)
+
     def test_basis_es_nq_rty_and_djx(self):
         saved, source = fixture(only="0DTE")
         report, allowed = validate_result(saved, source, "decimal")

@@ -143,11 +143,20 @@ def append_csv_gex(code: str, report: dict, groups: dict, *,
     for name, suffix in (("0DTE", "0"), ("Weekly", "W")):
         if name not in groups:
             continue
-        for field, label in GEX_FIELDS:
+        # Compare the actual projected prices at Pine's display precision.
+        # When walls share one displayed level, emit one line and one label.
+        call_price = _finite_price(groups[name].get("call_wall"), factor, shift)
+        put_price = _finite_price(groups[name].get("put_wall"), factor, shift)
+        shared_wall = (call_price is not None and put_price is not None
+                       and _pine_price(call_price) == _pine_price(put_price))
+        # Draw a shared wall after the other levels of this expiry.
+        fields = (("flip", "Gamma Flip"), ("call_wall", "Call + Put Wall")) if shared_wall else GEX_FIELDS
+        for field, label in fields:
             value_id = f"_csvGex{suffix}{'Call' if field == 'call_wall' else 'Put' if field == 'put_wall' else 'Flip'}"
             if groups[name].get(field) is None:
                 continue
-            pine_color = ("color.rgb(34,197,94)" if field == "call_wall" else
+            pine_color = ("color.rgb(56,189,248)" if shared_wall and field == "call_wall" else
+                          "color.rgb(34,197,94)" if field == "call_wall" else
                           "color.rgb(239,68,68)" if field == "put_wall" else
                           "color.rgb(234,179,8)")
             style = "line.style_solid" if name == "0DTE" else "line.style_dashed"
