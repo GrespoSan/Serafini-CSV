@@ -35,7 +35,7 @@ def build_volume_profiles(snapshot, visual_profiles):
     return result
 
 
-def render_volume_profile(group, name, offset):
+def render_volume_profile(group, name, offset, *, grid_levels=(), show_grid=False):
     import streamlit as st
     import plotly.graph_objects as go
     shift = float(offset) if offset is not None and isfinite(float(offset)) else 0.0
@@ -65,6 +65,8 @@ def render_volume_profile(group, name, offset):
                                  tickmode="array", tickvals=ticks, type="linear"),
                       legend=dict(orientation="h"))
     fig.add_vline(x=0, line_width=1, line_color="#b7bec8")
+    from gamma_price_grid import add_gamma_price_grid
+    add_gamma_price_grid(fig, grid_levels, y, show_lines=show_grid)
     st.plotly_chart(fig, width="stretch", key="spx_raw_volume_profile")
     st.caption("Volume lordo Call/Put, non flusso netto di acquisti/vendite. "
                "Nessuna ponderazione Gamma o Open Interest.")

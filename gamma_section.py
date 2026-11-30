@@ -575,13 +575,36 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
         key='gamma_independent_scale_v1',
         help='Disattivato: stessa scala per confrontare 0DTE e Weekly. '
              'Attivato: le lunghezze NON sono confrontabili tra i due profili.')
-    show_percent_lines = st.checkbox(
-        "Mostra linee percentuali ±0,5% / ±1% / ±1,5%",
-        value=False, key="gamma_percent_lines_v1",
-        help="Spente per default su 0DTE e Weekly. Riattivandole "
-             "si mostrano solo guide di prezzo rispetto al close ES precedente; "
-             "nessun impatto su NET GAMMA o Pine.",
-    )
+    from gamma_price_grid import build_gamma_price_grid, add_gamma_price_grid
+    grid_col, labels_col, step_col = st.columns([1.25, 1.25, 1.0], gap="small")
+    with grid_col:
+        show_percent_lines = st.checkbox(
+            "Mostra griglia % Net Gamma", value=False, key="gamma_grid_lines_v2",
+            help="Griglia equidistante ancorata al massimo NET GAMMA in valore assoluto.")
+    with labels_col:
+        show_percent_labels = st.checkbox(
+            "Mostra scritte percentuali", value=False, key="gamma_grid_labels_v2")
+    with step_col:
+        grid_step = st.number_input(
+            "Punti ES per 50%", min_value=5.0, value=50.0, step=5.0,
+            key="gamma_grid_step_v2",
+            help="Passo fisso in punti; non una variazione percentuale di prezzo.")
+    grid_levels = []
+    grid_shift = float(offset) if offset is not None and math.isfinite(offset) else 0.0
+    daily_grid_rows = (visual_profiles.get("0DTE") or {}).get("rows", [])
+    daily_grid_range = None
+    if daily_grid_rows:
+        daily_prices = [float(row["strike_spx"]) + grid_shift for row in daily_grid_rows]
+        daily_grid_range = (min(daily_prices), max(daily_prices))
+    if show_percent_lines or show_percent_labels:
+        try:
+            grid_levels = build_gamma_price_grid(visual_profiles, ref, grid_shift, grid_step)
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            st.caption(f"Griglia % non disponibile: {exc}. NET GAMMA invariato.")
+        if grid_levels:
+            st.caption("Griglia convenzionale come nel Pine: massimo NET GAMMA, "
+                       "zero sulla linea più vicina al close di riferimento. "
+                       "50% = passo fisso in punti " + ("ES." if offset is not None else "SPX."))
     # Cache ES Yahoo/Massive condivisa con la curva GEX: solo prezzi
     # futures osservati e validati <=90m; NON viene modificato basis,
     # snapshot Cboe, GEX o il Pine.
@@ -773,30 +796,6 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                     y=previous_close_es, line_dash='dash',
                     line_width=1.5, line_color='#f0cc65',
                 )
-                # Guide percentuali rispetto allo STESSO Close prec. ES.
-                # Sono solamente riferimenti grafici; il NET GAMMA resta intatto.
-                if show_percent_lines:
-                    for pct in (-1.5, -1.0, -0.5, 0.5, 1.0, 1.5):
-                        target = previous_close_es * (1.0 + pct / 100.0)
-                        emphasis = abs(pct) == 1.0
-                        line_color = ('rgba(205,215,230,0.62)' if emphasis
-                                      else 'rgba(195,205,220,0.46)')
-                        fig.add_hline(
-                            y=target, line_dash='dot',
-                            line_width=1.8 if emphasis else 1.2,
-                            line_color=line_color,
-                        )
-                        fig.add_annotation(
-                            x=0.995, xref='paper', y=target, yref='y',
-                            text=f'{pct:+.1f}%'.replace('.', ','),
-                            showarrow=False, xanchor='right', yanchor='middle',
-                            font=dict(
-                                color=('rgba(225,232,240,0.92)' if emphasis
-                                       else 'rgba(210,218,228,0.82)'),
-                                size=10,
-                            ),
-                            bgcolor='rgba(13,17,23,0.78)', borderpad=1,
-                        )
                 # Il riferimento principale rimane visivamente prioritario.
                 fig.add_annotation(
                     x=0.995, xref='paper', y=previous_close_es, yref='y',
@@ -805,6 +804,13 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
                     font=dict(color='#f0cc65', size=11),
                     bgcolor='rgba(13,17,23,0.85)', borderpad=2,
                 )
+            # Same shared lattice as Pine, including SPX fallback without basis.
+            add_gamma_price_grid(
+                fig, grid_levels, y, show_lines=show_percent_lines,
+                show_labels=show_percent_labels,
+                label_side="right" if title == "0DTE" else "left",
+                skip_label_range=daily_grid_range if title == "Weekly" else None,
+            )
             # SOLO 0DTE: due segmenti 350, terzo 90 solo quando attivato.
             if title == '0DTE' and sigma_levels is not None:
                 _, clipped_sigma = add_sigma_markers(
@@ -863,7 +869,8 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
 
     if volume_expiry:
         with profile_cols[2]:
-            render_volume_profile(volume_groups[volume_expiry], volume_expiry, offset)
+            render_volume_profile(volume_groups[volume_expiry], volume_expiry, offset,
+                                  grid_levels=grid_levels, show_grid=show_percent_lines)
     
     # Tutti i controlli di qualità e la metodologia restano consultabili,
     # senza duplicare lunghi paragrafi nel percorso operativo principale.
@@ -987,7 +994,7 @@ La sensibilità delle opzioni non è fissa. Può cambiare perché:
             )
         # Griglia grafica opzionale: picco reale, riferimento SPX traslato in ES.
         from pine_gamma_grid import append_gamma_grid
-        script = append_gamma_grid(script, ref + offset, weekly_only=weekly_only)
+        script = append_gamma_grid(script, ref + offset, weekly_only=weekly_only, step=grid_step)
         # Export independent optional volume overlay using exactly the same CSV.
         if volume_groups:
             from option_volume_profile import append_volume_pine

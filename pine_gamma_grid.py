@@ -113,7 +113,7 @@ _DRAW_WEEKLY_ONLY = '''
 '''
 
 
-def append_gamma_grid(code: str, reference_es: float, *, weekly_only: bool = False) -> str:
+def append_gamma_grid(code: str, reference_es: float, *, weekly_only: bool = False, step: float = 50.0) -> str:
     """Append one independent overlay, with a fixed reference from the export."""
     reference = float(reference_es)
     if not isfinite(reference) or reference <= 0:
@@ -126,7 +126,13 @@ def append_gamma_grid(code: str, reference_es: float, *, weekly_only: bool = Fal
     # 500 line budget: 400 profile bars + 2 baselines + 6 top projections
     # + 6 GEX + 60 grid lines = at most 474.
     code = code.replace("max_labels_count=20", "max_labels_count=90", 1)
-    return (code.rstrip() + "\n" + _INPUTS
+    step = float(step)
+    if not isfinite(step) or step < 5:
+        raise ValueError("Passo griglia non valido.")
+    inputs = _INPUTS.replace("ngGridStep = input.float(50.0,", f"ngGridStep = input.float({step:.8f},")
+    if step == 50.0:
+        inputs = _INPUTS
+    return (code.rstrip() + "\n" + inputs
             + f"\nfloat ngGridReference = {reference:.8f}\n"
             + _FUNCTIONS + _WEEKLY + ("" if weekly_only else _DAILY)
             + (_DRAW_WEEKLY_ONLY if weekly_only else _DRAW_BOTH))
