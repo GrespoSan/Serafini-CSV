@@ -9,6 +9,7 @@ from math import isfinite
 _INPUTS = '''
 // NET GAMMA GRID: fixed price spacing, anchored to a real visible peak.
 ngGridShow = input.bool(false, "Mostra griglia % Net Gamma", group="Griglia % Net Gamma")
+ngGridShowLabels = input.bool(false, "Mostra scritte percentuali", group="Griglia % Net Gamma")
 ngGridStep = input.float(50.0, "Punti ES per 50%", minval=5.0, step=5.0, group="Griglia % Net Gamma", tooltip="50% = un intervallo fisso in punti ES, non una variazione percentuale del prezzo.")
 ngGridColor = input.color(color.rgb(211, 158, 48), "Colore griglia", group="Griglia % Net Gamma")
 '''
@@ -47,12 +48,14 @@ ngGridDraw(float peak, float bottom, float top, int labelX) =>
             int endIndex = math.min(lastIndex, startIndex + 59)
             for k = startIndex to endIndex
                 float y = zero + k * ngGridStep
-                line gl = line.new(bar_index, y, bar_index + 1, y, xloc=xloc.bar_index, extend=extend.both, color=ngGridColor, style=line.style_dotted, width=1)
-                array.push(ngGridLines, gl)
-                string pct = str.replace_all(str.tostring(float(k * 50), "0.00"), ".", ",") + "%"
-                string detail = "Griglia convenzionale in punti ES; non un rendimento. Picco: " + str.tostring(peak, format.mintick) + " | Zero: " + str.tostring(zero, format.mintick)
-                label lb = label.new(labelX, y, pct, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_center, color=color.new(color.black, 100), textcolor=ngGridColor, size=labelTextSize, tooltip=detail)
-                array.push(ngGridLabels, lb)
+                if ngGridShow
+                    line gl = line.new(bar_index, y, bar_index + 1, y, xloc=xloc.bar_index, extend=extend.both, color=ngGridColor, style=line.style_dotted, width=1)
+                    array.push(ngGridLines, gl)
+                if ngGridShowLabels
+                    string pct = str.replace_all(str.tostring(float(k * 50), "0.00"), ".", ",") + "%"
+                    string detail = "Griglia convenzionale in punti ES; non un rendimento. Picco: " + str.tostring(peak, format.mintick) + " | Zero: " + str.tostring(zero, format.mintick)
+                    label lb = label.new(labelX, y, pct, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_center, color=color.new(color.black, 100), textcolor=ngGridColor, size=labelTextSize, tooltip=detail)
+                    array.push(ngGridLabels, lb)
 
 if barstate.islast
     for gl in ngGridLines
@@ -61,7 +64,7 @@ if barstate.islast
     for lb in ngGridLabels
         label.delete(lb)
     array.clear(ngGridLabels)
-    if ngGridShow and validTicker
+    if (ngGridShow or ngGridShowLabels) and validTicker
         float gridPeak = na
         float gridStrength = 0.0
         float gridBottom = na
