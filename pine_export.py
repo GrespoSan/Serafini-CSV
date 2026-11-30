@@ -87,7 +87,7 @@ def make_pine(odte: dict, weekly: dict, offset: float, date_text: str, cboe_stam
     top_call_core = _top_gamma_rows(odte['rows'], positive=True)
     top_put_core = _top_gamma_rows(odte['rows'], positive=False)
     default_scale = _initial_manual_scale([
-        ({"rows": odte_display}, 100), ({"rows": weekly_display}, 200)
+        ({"rows": odte_display}, 60), ({"rows": weekly_display}, 120)
     ])
     same_exp = odte['expiry'] == weekly['expiry']
     origin = re.sub(r'[^0-9T: .-]', '', cboe_stamp)[:72]
@@ -146,8 +146,8 @@ indicator("{indicator_title}", overlay=true, max_lines_count=500, max_labels_cou
 // Non calcola gamma flip e non usa dati opzioni live in TradingView.
 
 gammaPerCandle = input.float({default_scale:.1f}, "Scala MANUALE · Gamma/barra", minval=0.1, step=0.1, tooltip="Sempre applicata esattamente come impostata. Se troppo bassa, il grafico segnala di aumentarla: nessuna modifica automatica.")
-offsetOdte = input.int(100, "Distanza 0DTE da ultima candela", minval=45, maxval=250)
-offsetWeekly = input.int(100, "Distanza Weekly dalle 0DTE", minval=20, maxval=600)\nshowExtension = input.bool(true, "Estensione automatica NET GAMMA")
+offsetOdte = input.int(60, "Distanza 0DTE da ultima candela", minval=45, maxval=250)
+offsetWeekly = input.int(60, "Distanza Weekly dalle 0DTE", minval=20, maxval=600)\nshowExtension = input.bool(true, "Estensione automatica NET GAMMA")
 showCurrentOdte = input.bool(true, "Mostra 0DTE corrente")
 showCurrentWeekly = input.bool(true, "Mostra Weekly corrente")
 showTop3Odte = input.bool(false, "Proietta Top 3 Call / Put 0DTE")
@@ -313,7 +313,7 @@ def make_pine_weekly_only(weekly: dict, offset: float, date_text: str,
     )[:50]
     low = min(float(r["strike_spx"]) for r in original) + offset
     high = max(float(r["strike_spx"]) for r in original) + offset
-    default_scale = _initial_manual_scale([({"rows": visual}, 100)])
+    default_scale = _initial_manual_scale([({"rows": visual}, 60)])
     if not all(isfinite(x) for x in (low, high)) or low >= high:
         raise ValueError("Range Weekly non valido")
     code = f'''//@version=6
@@ -330,7 +330,7 @@ indicator("{title}", overlay=true, max_lines_count=500, max_labels_count=20)
 // Basis ES-SPX applicato ai prezzi, NON ai NET GAMMA: {offset:.4f}
 
 gammaPerCandle = input.float({default_scale:.1f}, "Scala MANUALE · Gamma/barra", minval=0.1, step=0.1)
-offsetWeekly = input.int(100, "Distanza Weekly da ultima candela", minval=45, maxval=250)
+offsetWeekly = input.int(60, "Distanza Weekly da ultima candela", minval=45, maxval=250)
 showExtension = input.bool(true, "Estensione automatica NET GAMMA")
 showCurrentWeekly = input.bool(true, "Mostra Weekly corrente")
 positiveColor = input.color(color.rgb(152, 255, 152), "NET GAMMA positivo")
