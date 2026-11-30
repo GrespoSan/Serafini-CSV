@@ -656,7 +656,7 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
     except (ValueError, TypeError, KeyError, OverflowError):
         # A volume-only issue must never block the original charts or Pine.
         pass
-    show_volume = st.checkbox("Mostra profilo volumi opzioni", value=False,
+    show_volume = st.checkbox("Mostra profilo volumi opzioni", value=True,
                               key="spx_show_option_volume")
     volume_expiry = None
     if show_volume:
