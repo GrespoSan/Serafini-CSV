@@ -319,5 +319,7 @@ def render():
         with col_earn:
             with st.expander("Trimestrali Magnifiche 7 — prossimi 7 giorni", expanded=False):
                 render_m7_upcoming(upcoming_earnings, earnings_sources)
+    from investing_calendar_widget import render as render_investing_calendar
+    render_investing_calendar()
     st.caption("Orari Europe/Rome, conversione America/New_York con DST automatico. "
                "Calendario eventi programmati: non conferma avvenuta pubblicazione.")
