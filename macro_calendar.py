@@ -274,16 +274,20 @@ def render():
     events, health = load_calendar(monday, today + timedelta(days=7))
     render_weekly_key(events, health, now)
     if not health["healthy"]:
-        st.error("Fonti macro non raggiungibili. Calendario non verificabile: NON significa nessuna news.")
+        st.caption("🔴 Calendario non verificabile · dettagli nella diagnostica")
     elif not health["complete"]:
-        st.warning("Calendario PARZIALE: " +
-                   ", ".join(health["healthy"]) +
-                   " disponibili; mancano: " + ", ".join(health["failed"]) +
-                   ". Non escludere news USA assenti dall'elenco.")
-    else:
-        st.caption("Fonti verificate: " + ", ".join(health["healthy"]) +
-                   ". Copertura selettiva degli eventi principali, non calendario esaustivo.")
+        st.caption("🟠 Calendario parziale · dettagli nella diagnostica")
     with st.expander("Diagnostica fonti gratuite", expanded=False):
+        if not health["healthy"]:
+            st.error("Fonti macro non raggiungibili. Calendario non verificabile: NON significa nessuna news.")
+        elif not health["complete"]:
+            st.warning("Calendario PARZIALE: " +
+                       ", ".join(health["healthy"]) +
+                       " disponibili; mancano: " + ", ".join(health["failed"]) +
+                       ". Non escludere news USA assenti dall'elenco.")
+        else:
+            st.caption("Fonti verificate: " + ", ".join(health["healthy"]) +
+                       ". Copertura selettiva degli eventi principali, non calendario esaustivo.")
         for name in SOURCES:
             if name in health["healthy"]:
                 st.write(f"✅ {name}: fonte letta · {health['counts'].get(name, 0)} eventi nella finestra consultata")
@@ -299,7 +303,18 @@ def render():
             if not today_events:
                 st.caption("Nessun evento rilevato nelle fonti disponibili. Non equivale a nessuna news.")
             for e in today_events:
-                st.markdown(f"**{e['clock']} Roma — {e['kind']}** · {e['provider']} · [Fonte]({e['source']})")
+                from html import escape
+                from weekly_macro_key import RULES, MIN_DOMINANT_SCORE
+                score = RULES.get(e["kind"], (0, "", ""))[0]
+                event_color = "#ff626b" if score >= MIN_DOMINANT_SCORE else "#55d5f6"
+                st.markdown(
+                    '<div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;'
+                    'border-left:2px solid ' + event_color + ';padding:5px 10px;margin:6px 0">'
+                    f'<span style="color:#fbbf24;font-weight:750;font-size:1.04rem">{escape(e["clock"])} Roma</span>'
+                    f'<span style="color:{event_color};font-weight:750;font-size:1.04rem">— {escape(e["kind"])}</span>'
+                    f'<span style="color:#aab1bc;font-size:.81rem">· {escape(e["provider"])} · '
+                    f'<a href="{escape(e["source"], quote=True)}" target="_blank" rel="noopener noreferrer">Fonte</a></span>'
+                    '</div>', unsafe_allow_html=True)
                 if e.get("detail"):
                     st.caption(e["detail"])
         with right:
