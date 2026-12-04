@@ -51,20 +51,17 @@ def render():
     import streamlit as st
     import streamlit.components.v1 as components
 
-    with st.expander("Calendario Investing.com · fonte complementare", expanded=False):
-        st.markdown("[Apri il calendario economico di Investing.com Italia](" + CALENDAR + ")")
-        st.caption("Consultazione indipendente: importanza, attuale, previsto e precedente. "
-                   "Non alimenta la selezione automatica dell’evento chiave.")
+    with st.expander("Calendario Investing.com · fonte complementare", expanded=True):
+        st.markdown("[Apri calendario Investing.com Italia ↗](" + CALENDAR + ")")
         try:
             configured = st.secrets.get("INVESTING_CALENDAR_WIDGET_URL", "")
         except Exception:
             configured = ""
         url = widget_url(configured) or widget_url(DEFAULT_WIDGET_URL)
-        st.caption("Stati Uniti · impatto alto (★★★) · settimana · fuso Roma")
-        if url and st.checkbox("Mostra calendario integrato", value=True,
-                               key="investing_widget_show"):
-            # Browser-side official iframe; no server requests, data extraction or proxy.
+        st.caption("Stati Uniti · ★★★ · settimana · fuso Roma")
+        if url:
+            # Browser-side official iframe; no server requests, scraping or proxy.
             components.iframe(url, width=650, height=650, scrolling=True)
-            st.markdown("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/) - Il Portale di Trading sul Forex e sui titoli di borsa.")
-            st.caption("Se il widget non si carica o il fuso non coincide con Roma, "
-                       "usa il collegamento diretto sopra. I filtri dipendono dal codice generato.")
+            st.caption("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/) - Il Portale di Trading sul Forex e sui titoli di borsa. Fonte complementare, non utilizzata nella selezione automatica dell’evento chiave.")
+        else:
+            st.caption("Widget non disponibile: usa il collegamento al calendario.")
