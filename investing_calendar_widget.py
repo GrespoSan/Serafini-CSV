@@ -79,21 +79,15 @@ def render():
         url = widget_url(configured) or widget_url(DEFAULT_WIDGET_URL)
         st.caption("Stati Uniti · ★★★ · settimana · fuso Roma")
         if url:
-            dark = st.toggle("Tema scuro (sperimentale)", value=False,
-                             key="investing_dark_preview")
-            # Scope the cosmetic filter to this iframe only; leave the official
-            # light calendar available and never alter values or scrape content.
+            # Keep the visually validated dark palette. Scope the cosmetic
+            # filter to this iframe only; no data or calendar filters change.
             with st.container(key="investing_calendar_frame"):
-                if dark:
-                    st.markdown(
-                        '<style>.st-key-investing_calendar_frame iframe {'
-                        'filter: invert(0.94) hue-rotate(180deg);'
-                        '}</style>', unsafe_allow_html=True)
-                components.iframe(dark_preview_url(url) if dark else url,
-                                  width=650, height=650, scrolling=True)
-            if dark:
-                st.caption("Tema sperimentale: i colori dei dati e del logo possono cambiare. "
-                           "Disattiva per ripristinare i colori originali.")
+                st.markdown(
+                    '<style>.st-key-investing_calendar_frame iframe {'
+                    'filter: invert(0.94) hue-rotate(180deg);'
+                    '}</style>', unsafe_allow_html=True)
+                components.iframe(dark_preview_url(url), width=650,
+                                  height=650, scrolling=True)
             st.caption("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/) - Il Portale di Trading sul Forex e sui titoli di borsa. Fonte complementare, non utilizzata nella selezione automatica dell’evento chiave.")
         else:
             st.caption("Widget non disponibile: usa il collegamento al calendario.")
