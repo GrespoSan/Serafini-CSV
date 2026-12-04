@@ -9,6 +9,10 @@ on:
     paths:
       - 'weekly_macro_key.py'
       - 'macro_calendar.py'
+      - 'fred_release_calendar.py'
+      - 'trend_daily_section.py'
+      - 'tests/test_macro_recovery.py'
+      - 'tests/test_weekly_freshness.py'
       - 'tests/test_weekly_macro_key.py'
       - '.github/workflows/weekly_macro_freeze.yml'
 
@@ -32,6 +36,8 @@ jobs:
           python-version: '3.12'
       - run: pip install 'streamlit>=1.52,<2'
       - run: python -m unittest discover -s tests -p test_weekly_macro_key.py
+      - run: python -m unittest discover -s tests -p test_macro_recovery.py
+      - run: python -m unittest discover -s tests -p test_weekly_freshness.py
       - run: python weekly_macro_key.py
         if: github.event_name != 'push'
       - name: Commit only new public calendar snapshots
