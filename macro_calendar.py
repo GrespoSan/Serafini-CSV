@@ -272,7 +272,12 @@ def render():
     st.caption("Fonti gratuite: " + " · ".join(
         f"[{name}]({url})" for name, url in SOURCES.items()
     ))
-    events, health = load_calendar(today, today + timedelta(days=7))
+    from weekly_macro_key import week_bounds, render_weekly_key
+    monday, _ = week_bounds(today)
+    # Keep elapsed events available for the weekly card, without changing
+    # the existing today / next-seven-days views.
+    events, health = load_calendar(monday, today + timedelta(days=7))
+    render_weekly_key(events, health, now)
     if not health["healthy"]:
         st.error("Fonti macro non raggiungibili. Calendario non verificabile: NON significa nessuna news.")
     elif not health["complete"]:
@@ -286,7 +291,7 @@ def render():
     with st.expander("Diagnostica fonti gratuite", expanded=False):
         for name in SOURCES:
             if name in health["healthy"]:
-                st.write(f"✅ {name}: fonte letta · {health['counts'].get(name, 0)} eventi nei prossimi 7 giorni")
+                st.write(f"✅ {name}: fonte letta · {health['counts'].get(name, 0)} eventi nella finestra consultata")
             else:
                 st.write(f"⚠️ {name}: {health['failed'].get(name, 'non disponibile')}")
     today_events = [e for e in events if e["day"] == today]
