@@ -5,6 +5,11 @@ from urllib.parse import urlsplit
 CALENDAR = "https://it.investing.com/economic-calendar"
 GENERATOR = "https://it.investing.com/webmaster-tools/economiccalendar"
 ALLOWED_HOSTS = {"sslecal2.investing.com", "sslecal2.forexprostools.com"}
+# Official iframe generated and supplied by the app owner; only palette changed.
+DEFAULT_WIDGET_URL = (
+    "https://sslecal2.investing.com?ecoDayBackground=%230B0C0E&defaultFont=%23E5E7EB&innerBorderColor=%2334363C&borderColor=%2334363C&ecoDayFontColor=%23FFFFFF&columns=exc_flags,exc_currency,exc_importance,exc_actual,exc_forecast,exc_previous&importance=3&features=datepicker,timezone&countries=5&calType=week&timeZone=16&lang=9"
+)
+
 
 
 class _IframeSource(HTMLParser):
@@ -54,24 +59,12 @@ def render():
             configured = st.secrets.get("INVESTING_CALENDAR_WIDGET_URL", "")
         except Exception:
             configured = ""
-        url = widget_url(configured)
-        if not url:
-            st.caption("Widget non configurato. Dal generatore ufficiale seleziona Stati Uniti, "
-                       "importanza alta (3), settimana, fuso Roma, colonne importanza/attuale/"
-                       "previsto/precedente. Accetta le condizioni del fornitore e genera il codice.")
-            st.markdown("[Generatore ufficiale del widget](" + GENERATOR + ")")
-            raw = st.text_area("Codice HTML o URL iframe generato", key="investing_widget_input",
-                               height=90, placeholder="Incolla il codice ufficiale qui")
-            url = widget_url(raw)
-            if raw.strip() and not url:
-                st.warning("URL del widget non valido. Usa il codice iframe del generatore ufficiale.")
-            if url:
-                st.caption("Configurazione temporanea, valida per questa sessione. "
-                           "Per renderla permanente imposta INVESTING_CALENDAR_WIDGET_URL nei Secrets.")
-        if url and st.checkbox("Mostra calendario integrato", value=False,
+        url = widget_url(configured) or widget_url(DEFAULT_WIDGET_URL)
+        st.caption("Stati Uniti · impatto alto (★★★) · settimana · fuso Roma")
+        if url and st.checkbox("Mostra calendario integrato", value=True,
                                key="investing_widget_show"):
             # Browser-side official iframe; no server requests, data extraction or proxy.
             components.iframe(url, height=650, scrolling=True)
-            st.markdown("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/).")
+            st.markdown("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/) - Il Portale di Trading sul Forex e sui titoli di borsa.")
             st.caption("Se il widget non si carica o il fuso non coincide con Roma, "
                        "usa il collegamento diretto sopra. I filtri dipendono dal codice generato.")
