@@ -1,6 +1,6 @@
 """Optional official Investing.com embed; no scraping or calendar-model input."""
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
 CALENDAR = "https://it.investing.com/economic-calendar"
 GENERATOR = "https://it.investing.com/webmaster-tools/economiccalendar"
@@ -47,6 +47,25 @@ def widget_url(value):
     return value
 
 
+def dark_preview_url(url):
+    """Prepare a light base palette for inversion, preserving calendar filters."""
+    url = widget_url(url)
+    if not url:
+        return None
+    parts = urlsplit(url)
+    palette = {
+        "ecoDayBackground": "#D8D4CE",
+        "ecoDayFontColor": "#252525",
+        "defaultFont": "#252525",
+        "innerBorderColor": "#C9C6C3",
+        "borderColor": "#BFBFBF",
+    }
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if k not in palette]
+    query.extend(palette.items())
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
 def render():
     import streamlit as st
     import streamlit.components.v1 as components
@@ -60,8 +79,21 @@ def render():
         url = widget_url(configured) or widget_url(DEFAULT_WIDGET_URL)
         st.caption("Stati Uniti · ★★★ · settimana · fuso Roma")
         if url:
-            # Browser-side official iframe; no server requests, scraping or proxy.
-            components.iframe(url, width=650, height=650, scrolling=True)
+            dark = st.toggle("Tema scuro (sperimentale)", value=False,
+                             key="investing_dark_preview")
+            # Scope the cosmetic filter to this iframe only; leave the official
+            # light calendar available and never alter values or scrape content.
+            with st.container(key="investing_calendar_frame"):
+                if dark:
+                    st.markdown(
+                        '<style>.st-key-investing_calendar_frame iframe {'
+                        'filter: invert(0.94) hue-rotate(180deg);'
+                        '}</style>', unsafe_allow_html=True)
+                components.iframe(dark_preview_url(url) if dark else url,
+                                  width=650, height=650, scrolling=True)
+            if dark:
+                st.caption("Tema sperimentale: i colori dei dati e del logo possono cambiare. "
+                           "Disattiva per ripristinare i colori originali.")
             st.caption("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/) - Il Portale di Trading sul Forex e sui titoli di borsa. Fonte complementare, non utilizzata nella selezione automatica dell’evento chiave.")
         else:
             st.caption("Widget non disponibile: usa il collegamento al calendario.")
