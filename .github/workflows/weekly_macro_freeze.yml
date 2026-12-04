@@ -5,6 +5,12 @@ on:
     # Monday morning Rome (07:17 CET / 08:17 CEST), retry once if sources fail.
     - cron: '17 6,7 * * 1'
   workflow_dispatch:
+  push:
+    paths:
+      - 'weekly_macro_key.py'
+      - 'macro_calendar.py'
+      - 'tests/test_weekly_macro_key.py'
+      - '.github/workflows/weekly_macro_freeze.yml'
 
 permissions:
   contents: write
@@ -25,8 +31,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install 'streamlit>=1.52,<2'
+      - run: python -m unittest discover -s tests -p test_weekly_macro_key.py
       - run: python weekly_macro_key.py
+        if: github.event_name != 'push'
       - name: Commit only new public calendar snapshots
+        if: github.event_name != 'push'
         run: |
           if [ ! -d weekly_macro_archive ]; then exit 0; fi
           git add weekly_macro_archive/
