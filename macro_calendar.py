@@ -263,12 +263,17 @@ def load_calendar(first_day, last_day):
 def render():
     now = datetime.now(ROME)
     today = now.date()
-    st.markdown("### Calendario macro USA — eventi da monitorare")
-    st.caption("Fonti gratuite: " + " · ".join(
-        f"[{name}]({url})" for name, url in SOURCES.items()
-    ) + " · [FRED — riserva BLS](https://fred.stlouisfed.org/releases/calendar)")
     from weekly_macro_key import week_bounds, render_weekly_key
-    monday, _ = week_bounds(today)
+    monday, friday = week_bounds(today)
+    iso = today.isocalendar()
+    st.markdown(
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;'
+        'flex-wrap:wrap;gap:8px;margin:4px 0 12px">'
+        '<span style="font-size:1.2rem;font-weight:700">News e calendario USA</span>'
+        f'<span style="color:#aab1bc;font-size:.85rem">W{iso.week:02d} · '
+        f'{monday:%d/%m}–{friday:%d/%m/%Y}</span></div>',
+        unsafe_allow_html=True,
+    )
     # Keep elapsed events available for the weekly card, without changing
     # the existing today / next-seven-days views.
     events, health = load_calendar(monday, today + timedelta(days=7))
@@ -278,6 +283,9 @@ def render():
     elif not health["complete"]:
         st.caption("🟠 Calendario parziale · dettagli nella diagnostica")
     with st.expander("Diagnostica fonti gratuite", expanded=False):
+        st.caption("Fonti gratuite: " + " · ".join(
+            f"[{name}]({url})" for name, url in SOURCES.items()
+        ) + " · [FRED — riserva BLS](https://fred.stlouisfed.org/releases/calendar)")
         if not health["healthy"]:
             st.error("Fonti macro non raggiungibili. Calendario non verificabile: NON significa nessuna news.")
         elif not health["complete"]:
