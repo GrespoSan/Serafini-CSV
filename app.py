@@ -304,7 +304,7 @@ with st.expander(
     # viene gestito dalla cache condivisa giornaliera. Anche con expander
     # chiuso il codice esegue, ma i dati Massive già letti non si riscaricano.
     from macro_calendar import render as render_macro_calendar
-    render_macro_calendar()
+    render_macro_calendar(market_status=nyse_status)
     st.divider()
 
     # Il quadro VX e il Daily usano le proprie fonti CBOE/Massive.
