@@ -7,7 +7,7 @@ GENERATOR = "https://it.investing.com/webmaster-tools/economiccalendar"
 ALLOWED_HOSTS = {"sslecal2.investing.com", "sslecal2.forexprostools.com"}
 # Official iframe generated and supplied by the app owner; only palette changed.
 DEFAULT_WIDGET_URL = (
-    "https://sslecal2.investing.com?ecoDayBackground=%230B0C0E&defaultFont=%23E5E7EB&innerBorderColor=%2334363C&borderColor=%2334363C&ecoDayFontColor=%23FFFFFF&columns=exc_flags,exc_currency,exc_importance,exc_actual,exc_forecast,exc_previous&importance=3&features=datepicker,timezone&countries=5&calType=week&timeZone=16&lang=9"
+    "https://sslecal2.investing.com?ecoDayBackground=%230B0C0E&defaultFont=%23252525&innerBorderColor=%23D1D5DB&borderColor=%2334363C&ecoDayFontColor=%23FFFFFF&columns=exc_flags,exc_currency,exc_importance,exc_actual,exc_forecast,exc_previous&importance=3&features=datepicker,timezone&countries=5&calType=week&timeZone=16&lang=9"
 )
 
 
@@ -64,7 +64,7 @@ def render():
         if url and st.checkbox("Mostra calendario integrato", value=True,
                                key="investing_widget_show"):
             # Browser-side official iframe; no server requests, data extraction or proxy.
-            components.iframe(url, height=650, scrolling=True)
+            components.iframe(url, width=650, height=650, scrolling=True)
             st.markdown("Calendario economico fornito da [Investing.com Italia](https://it.investing.com/) - Il Portale di Trading sul Forex e sui titoli di borsa.")
             st.caption("Se il widget non si carica o il fuso non coincide con Roma, "
                        "usa il collegamento diretto sopra. I filtri dipendono dal codice generato.")
