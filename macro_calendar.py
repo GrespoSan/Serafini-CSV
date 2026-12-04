@@ -260,16 +260,40 @@ def load_calendar(first_day, last_day):
     }
 
 
-def render():
+def cash_session_label(market_status):
+    """Describe the scheduled CASH session, not real-time open/closed state."""
+    status = market_status.get("status")
+    if status == "regular":
+        return "#18d46d", "CASH USA · Seduta regolare"
+    if status == "early_close":
+        clock = market_status.get("close_rome")
+        return "#fbbf24", ("CASH USA · Chiusura anticipata ore " + clock + " Roma"
+                           if clock else "CASH USA · Seduta ridotta")
+    if status == "holiday":
+        return "#ff626b", "CASH USA · Chiuso per festività"
+    if status == "weekend":
+        return "#ff626b", "CASH USA · Chiuso per weekend"
+    return "#fbbf24", "CASH USA · Calendario non verificabile"
+
+
+def render(market_status=None):
+    from html import escape
     now = datetime.now(ROME)
     today = now.date()
     from weekly_macro_key import week_bounds, render_weekly_key
     monday, friday = week_bounds(today)
     iso = today.isocalendar()
+    if market_status is None or market_status.get("day") != today.isoformat():
+        from us_market_calendar import nyse_day_status
+        market_status = nyse_day_status(today)
+    status_color, status_label = cash_session_label(market_status)
     st.markdown(
         '<div style="display:flex;justify-content:space-between;align-items:baseline;'
         'flex-wrap:wrap;gap:8px;margin:4px 0 12px">'
+        '<div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">'
         '<span style="font-size:1.2rem;font-weight:700">News e calendario USA</span>'
+        f'<span style="color:{status_color};font-size:.88rem;font-weight:650">'
+        f'<span aria-hidden="true">●</span> {escape(status_label)}</span></div>'
         f'<span style="color:#aab1bc;font-size:.85rem">W{iso.week:02d} · '
         f'{monday:%d/%m}–{friday:%d/%m/%Y}</span></div>',
         unsafe_allow_html=True,
@@ -311,7 +335,6 @@ def render():
             if not today_events:
                 st.caption("Nessun evento rilevato nelle fonti disponibili. Non equivale a nessuna news.")
             for e in today_events:
-                from html import escape
                 from weekly_macro_key import RULES, MIN_DOMINANT_SCORE
                 score = RULES.get(e["kind"], (0, "", ""))[0]
                 event_color = "#ff626b" if score >= MIN_DOMINANT_SCORE else "#55d5f6"
