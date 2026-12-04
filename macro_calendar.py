@@ -253,6 +253,28 @@ def load_calendar(first_day, last_day):
             counts[name] = len(result)
         except Exception as exc:
             failures[name] = type(exc).__name__
+    # FRED is a distinct public calendar; use it when the BLS endpoint fails.
+    # An offline, dated verification is useful but never marks a source healthy.
+    from fred_release_calendar import fetch_fred_bls, fetch_fred_release, verified_snapshot
+    if "BLS" in failures:
+        recovered, missing = fetch_fred_bls(first_day, last_day)
+        events.extend(recovered)
+        counts["BLS"] = len(recovered)
+        if not missing:
+            failures.pop("BLS")
+            healthy.append("BLS")
+        else:
+            failures["BLS"] = "FRED parziale: " + ", ".join(missing)
+            events.extend(e for e in verified_snapshot(first_day, last_day) if e["kind"] in missing)
+    if "Jobless Claims" in failures:
+        try:
+            recovered = fetch_fred_release("Richieste iniziali sussidio (Jobless Claims)", first_day, last_day)
+            events.extend(recovered)
+            counts["Jobless Claims"] = len(recovered)
+            failures.pop("Jobless Claims")
+            healthy.append("Jobless Claims")
+        except Exception:
+            events.extend(e for e in verified_snapshot(first_day, last_day) if e["kind"].startswith("Richieste"))
     unique = {}
     for e in events:
         key = (e["day"], e["clock"], e["kind"])
@@ -271,7 +293,7 @@ def render():
     st.markdown("### Calendario macro USA — eventi da monitorare")
     st.caption("Fonti gratuite: " + " · ".join(
         f"[{name}]({url})" for name, url in SOURCES.items()
-    ))
+    ) + " · [FRED — riserva BLS](https://fred.stlouisfed.org/releases/calendar)")
     from weekly_macro_key import week_bounds, render_weekly_key
     monday, _ = week_bounds(today)
     # Keep elapsed events available for the weekly card, without changing
