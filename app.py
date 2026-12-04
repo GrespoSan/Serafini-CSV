@@ -300,13 +300,9 @@ with st.expander(
         )
     elif nyse_status["status"] == "unknown":
         st.info(nyse_status["detail"])
-    iso = (photo_day or datetime.now(ZoneInfo("Europe/Rome")).date()).isocalendar()
-    week_label = store.week if store else f"{iso.year}-W{iso.week:02d}"
-    st.markdown(f"**Settimana ISO (AAAA-WNN)** · {week_label}")
     # L'analisi viene visualizzata automaticamente; il download Massive ES
     # viene gestito dalla cache condivisa giornaliera. Anche con expander
     # chiuso il codice esegue, ma i dati Massive già letti non si riscaricano.
-    st.markdown('#### News e calendario macroeconomico')
     from macro_calendar import render as render_macro_calendar
     render_macro_calendar()
     st.divider()
