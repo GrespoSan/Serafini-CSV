@@ -68,7 +68,7 @@ def fetch_fred_release(kind, first, last):
     events = []
     month = first.replace(day=1)
     while month <= last:
-        url = f"https://fred.stlouisfed.org/releases/calendar?rid={rid}&y={month.year}&m={month.month}"
+        url = f"https://fred.stlouisfed.org/releases/calendar?rid={rid}&y={month.year}" + (f"&m={month.month}" if rid == 180 else "")
         request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; SerafiniMacroCalendar/2.0)", "Accept": "text/html"})
         with urlopen(request, timeout=8) as response:
             payload = response.read(2_000_001)
@@ -91,3 +91,30 @@ def fetch_fred_bls(first, last):
             except Exception:
                 failed.append(kind)
     return events, failed
+
+
+# Public calendar dates manually verified on 2026-12-04; not a recurring schedule.
+# Retain partial-source warnings and never certify an ex-ante freeze from these.
+VERIFIED_20261204 = (
+    ("2026-12-01", "16:00", "JOLTS"),
+    ("2026-12-03", "14:30", "Richieste iniziali sussidio (Jobless Claims)"),
+    ("2026-12-04", "14:30", "NFP"),
+    ("2026-12-10", "14:30", "CPI"),
+    ("2026-12-10", "14:30", "Richieste iniziali sussidio (Jobless Claims)"),
+    ("2026-12-15", "14:30", "PPI"),
+    ("2026-12-17", "14:30", "Richieste iniziali sussidio (Jobless Claims)"),
+)
+
+
+def verified_snapshot(first, last):
+    from datetime import date
+    out = []
+    for stamp, clock, kind in VERIFIED_20261204:
+        day = date.fromisoformat(stamp)
+        if first <= day <= last:
+            rid, _ = RELEASES[kind]
+            out.append(dict(day=day, clock=clock, kind=kind, priority="ALTA",
+                            status="scheduled", provider="FRED · verifica 04/12/2026",
+                            source=f"https://fred.stlouisfed.org/releases/calendar?rid={rid}&y=2026",
+                            detail="Calendario verificato il 04/12/2026; eventuali variazioni da riconfermare."))
+    return out
