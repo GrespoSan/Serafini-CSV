@@ -160,7 +160,7 @@ if __name__ == "__main__":
         print("Weekly record already frozen.")
     else:
         events, health = load_calendar(first, last)
-        record = make_record(events, health, now)
+        record = make_record(events, health, datetime.now(ROME))
         print(json.dumps(record, ensure_ascii=False, indent=2))
         if not freeze_record(record, archive_path(now.date())):
             print("No ex-ante record: incomplete sources or late selection.")
