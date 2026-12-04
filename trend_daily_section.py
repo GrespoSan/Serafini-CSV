@@ -372,6 +372,56 @@ def _fetch_yahoo_weekly_payload(contract, reference_day):
     return {"status": "DELAYED", "results": rows}
 
 
+def continuous_week_allowed(contract, reference_day):
+    """Do not use a continuous series near the CME quarterly rollover."""
+    from mercati.quarterly_contract import quarterly_contract
+    monday = reference_day - timedelta(days=reference_day.weekday())
+    # Include previous and following weeks: Yahoo can roll on a different day.
+    return all(quarterly_contract("ES", monday + timedelta(days=offset))["ticker"] == contract
+               for offset in range(-7, 12))
+
+
+@st.cache_data(ttl=180, max_entries=12, show_spinner=False)
+def _fetch_yahoo_continuous_weekly_payload(contract, reference_day):
+    if not continuous_week_allowed(contract, reference_day):
+        raise ValueError("ES=F escluso: prossimità rollover.")
+    import yfinance as yf
+    monday = reference_day - timedelta(days=reference_day.weekday())
+    frame = yf.download(
+        "ES=F", start=(monday - timedelta(days=1)).isoformat(),
+        end=(reference_day + timedelta(days=1)).isoformat(),
+        interval="5m", auto_adjust=False, progress=False, threads=False,
+        prepost=True, timeout=10,
+    )
+    if frame is None or frame.empty or frame.index.tz is None:
+        raise ValueError("ES=F: candele 5m non disponibili.")
+    if isinstance(frame.columns, pd.MultiIndex):
+        if "ES=F" in frame.columns.get_level_values(-1):
+            frame = frame.xs("ES=F", axis=1, level=-1)
+        elif "ES=F" in frame.columns.get_level_values(0):
+            frame = frame.xs("ES=F", axis=1, level=0)
+        else:
+            raise ValueError("ES=F: colonne non riconosciute.")
+    rows = []
+    for stamp, row in frame.iterrows():
+        rows.append({"ticker": contract, "window_start": int(stamp.value),
+                     "open": row["Open"], "high": row["High"],
+                     "low": row["Low"], "close": row["Close"]})
+    return {"status": "DELAYED", "results": rows}
+
+
+def continuous_week_agrees(primary, alternative):
+    if primary is None or not weekly_sources_agree(primary, alternative):
+        return False
+    p, a = primary["closed_prices"], alternative["closed_prices"]
+    overlap = sorted(p.keys() & a.keys())
+    if len(overlap) < 12:
+        return False
+    # Compare throughout the overlapping history, not merely at its end.
+    sample = overlap[::max(1, len(overlap)//48)] + overlap[-12:]
+    return all(abs(p[t] - a[t]) <= WEEKLY_PRICE_TOLERANCE for t in sample)
+
+
 def weekly_sources_agree(primary, alternative):
     if primary is None:
         return True  # exact dated symbol and weekly-open check still required
@@ -421,6 +471,16 @@ def observed_intraday_week(contract, reference_day, previous_week):
             # Optional provider failures must never break Daily.
             alternative = None
     values = select_weekly_source(primary, alternative, now)
+    if not weekly_price_fresh(values, now) and primary is not None:
+        try:
+            if continuous_week_allowed(contract, reference_day):
+                payload = _fetch_yahoo_continuous_weekly_payload(contract, reference_day)
+                continuous = parse_weekly_intraday(payload, contract, reference_day, now)
+                if weekly_price_fresh(continuous, now) and continuous_week_agrees(primary, continuous):
+                    continuous["source"] = f"Yahoo ES=F · 5m ritardati · confronto {contract} OK"
+                    values = continuous
+        except Exception:
+            pass  # never substitute unverified or stale data
     if values is None:
         return None
     values = dict(values)
