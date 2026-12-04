@@ -1,0 +1,38 @@
+name: Freeze weekly SPX macro candidate
+
+on:
+  schedule:
+    # Monday morning Rome (07:17 CET / 08:17 CEST), retry once if sources fail.
+    - cron: '17 6,7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-spx-macro-freeze
+  cancel-in-progress: false
+
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'streamlit>=1.52,<2'
+      - run: python weekly_macro_key.py
+      - name: Commit only new public calendar snapshots
+        run: |
+          if [ ! -d weekly_macro_archive ]; then exit 0; fi
+          git add weekly_macro_archive/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Archive ex-ante weekly SPX macro selection"
+          git pull --rebase origin main
+          git push origin HEAD:main
