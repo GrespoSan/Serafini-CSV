@@ -164,12 +164,32 @@ def weekly_exploration(frame, reference_day, previous_week):
     }
 
 
+WEEKLY_MAX_AGE = timedelta(minutes=30)
+WEEKLY_PRICE_TOLERANCE = 1.0  # four ES ticks; comparison only
+
+
+def weekly_price_fresh(values, now):
+    if not values or not isinstance(values.get("asof"), datetime):
+        return False
+    asof = values["asof"]
+    return (asof.tzinfo is not None and now.tzinfo is not None
+            and timedelta(0) <= now - asof <= WEEKLY_MAX_AGE)
+
+
+def weekly_overlap_pct(progress):
+    upper, lower = progress["previous_high"], progress["previous_low"]
+    if upper <= lower:
+        return 0.0
+    overlap = max(0.0, min(upper, progress["high"]) - max(lower, progress["low"]))
+    return min(100.0, 100.0 * overlap / (upper - lower))
+
+
 def weekly_exploration_html(progress):
     """Single vertical weekly-range widget. Geometry is price proportional."""
     if progress is None:
         return ('<div class="spx-weekly-unavailable">Esplorazione N/D'
-                '<div class="spx-trend-sub">Servono apertura e massimi/minimi '
-                'delle sedute correnti già chiuse.</div></div>')
+                '<div style="color:#ff626b;font-weight:700">DATI NON AGGIORNATI</div>'
+                '<div class="spx-trend-sub">Serie settimanale verificabile non disponibile.</div></div>')
 
     upper, lower = progress["previous_high"], progress["previous_low"]
     span = upper - lower
@@ -179,7 +199,7 @@ def weekly_exploration_html(progress):
     start = pct(progress["high"])
     end = pct(progress["low"])
     opening = pct(progress["open"])
-    current_price = progress.get("current_price")
+    current_price = progress.get("current_price") if progress.get("price_fresh", False) else None
     current_position = pct(current_price) if current_price is not None else None
     outside = ("Sopra massimo precedente" if current_price is not None and current_price > upper
                else "Sotto minimo precedente" if current_price is not None and current_price < lower
@@ -217,9 +237,12 @@ def weekly_exploration_html(progress):
         '<div class="spx-weekly-legend">'
         '<span>Apertura <b>' + escape(price(progress["open"])) + '</b></span>'
         + ('<span>Prezzo 5m <b>' + escape(price(current_price)) + '</b></span>'
-           if progress.get("asof") is not None else
-           '<span>Ultima Daily <b>' + escape(price(current_price)) + '</b></span>')
+           if current_price is not None else
+           '<span style="color:#ff626b;font-weight:700">DATI NON AGGIORNATI</span>'
+           '<span>Prezzo corrente N/D</span>')
         + ('<span class="spx-weekly-outside">' + outside + '</span>' if outside else '')
+        + '<span>Esplorazione' + (' osservata' if not progress.get("price_fresh") else '')
+        + ' <b>' + f'{weekly_overlap_pct(progress):.1f}'.replace(".", ",") + '%</b></span>'
         + '<span>Max corrente <b>' + escape(price(progress["high"])) + '</b></span>'
         '<span>Min corrente <b>' + escape(price(progress["low"])) + '</b></span>'
         '</div></div>'
@@ -289,6 +312,7 @@ def parse_weekly_intraday(payload, contract, reference_day, now_utc):
         "asof": rows[-1][0] + timedelta(minutes=5),
         "bar_count": len(rows), "source": "Massive ES · 5m chiusi",
         "provider_status": payload["status"],
+        "closed_prices": {row[0]: row[4] for row in rows},
     }
 
 
@@ -313,30 +337,103 @@ def _fetch_weekly_intraday_payload(contract, reference_day, api_key):
     return response.json()
 
 
+def yahoo_weekly_symbol(contract, reference_day):
+    """Same dated CME contract, never continuous ES=F."""
+    if not MASSIVE_FUTURES_TICKER.fullmatch(str(contract or "")) or not contract.startswith("ES"):
+        raise ValueError("Contratto ES non valido per Yahoo.")
+    suffix = contract[3:]
+    if len(suffix) == 1:
+        year = min((y for y in range(reference_day.year - 5, reference_day.year + 6)
+                    if y % 10 == int(suffix)),
+                   key=lambda y: abs(y - reference_day.year))
+    else:
+        year = 2000 + int(suffix)
+    return f"{contract[:3]}{year % 100:02d}.CME"
+
+
+@st.cache_data(ttl=180, max_entries=12, show_spinner=False)
+def _fetch_yahoo_weekly_payload(contract, reference_day):
+    import yfinance as yf
+    symbol = yahoo_weekly_symbol(contract, reference_day)
+    monday = reference_day - timedelta(days=reference_day.weekday())
+    frame = yf.Ticker(symbol).history(
+        start=(monday - timedelta(days=1)).isoformat(),
+        end=(reference_day + timedelta(days=1)).isoformat(),
+        interval="5m", prepost=True, auto_adjust=False, actions=False,
+        timeout=10, raise_errors=True,
+    )
+    if frame is None or frame.empty or frame.index.tz is None:
+        raise ValueError("Yahoo ES: serie 5m senza timestamp verificabili.")
+    rows = []
+    for stamp, row in frame.iterrows():
+        rows.append({"ticker": contract, "window_start": int(stamp.value),
+                     "open": row["Open"], "high": row["High"],
+                     "low": row["Low"], "close": row["Close"]})
+    return {"status": "DELAYED", "results": rows}
+
+
+def weekly_sources_agree(primary, alternative):
+    if primary is None:
+        return True  # exact dated symbol and weekly-open check still required
+    if abs(primary["open"] - alternative["open"]) > WEEKLY_PRICE_TOLERANCE:
+        return False
+    if (alternative["high"] < primary["high"] - WEEKLY_PRICE_TOLERANCE
+            or alternative["low"] > primary["low"] + WEEKLY_PRICE_TOLERANCE):
+        return False
+    p, a = primary["closed_prices"], alternative["closed_prices"]
+    overlap = sorted(p.keys() & a.keys())
+    if len(overlap) < 3 or primary["asof"] - (overlap[-1] + timedelta(minutes=5)) > WEEKLY_MAX_AGE:
+        return False
+    return all(abs(p[t] - a[t]) <= WEEKLY_PRICE_TOLERANCE for t in overlap[-12:])
+
+
+def select_weekly_source(primary, alternative, now):
+    if weekly_price_fresh(primary, now):
+        return primary
+    if weekly_price_fresh(alternative, now) and weekly_sources_agree(primary, alternative):
+        return alternative
+    return primary  # stale Massive can describe history, not current price
+
+
 def observed_intraday_week(contract, reference_day, previous_week):
-    """Optional Massive-only intraday; fail closed and leave Daily context."""
+    """Massive first; Yahoo only on the same dated ES contract and if fresh."""
     if not previous_week or not contract or not MASSIVE_FUTURES_TICKER.fullmatch(contract):
         return None
+    now = datetime.now(timezone.utc)
+    primary = alternative = None
     try:
         key = str(st.secrets.get("MASSIVE_API_KEY", "")).strip()
-        if not key:
-            return None
-        now = datetime.now(timezone.utc)
-        payload = _fetch_weekly_intraday_payload(contract, reference_day, key)
-        values = parse_weekly_intraday(payload, contract, reference_day, now)
-        if values["provider_status"] == "DELAYED":
-            values["source"] = "Massive ES · 5m ritardati"
-        values.update({
-            "previous_high": previous_week["high"],
-            "previous_low": previous_week["low"],
-            "upper_touched": values["high"] >= previous_week["high"],
-            "lower_touched": values["low"] <= previous_week["low"],
-            "last_day": values["asof"].astimezone(ZoneInfo("Europe/Rome")).date(),
-        })
-        return values
+        if key:
+            payload = _fetch_weekly_intraday_payload(contract, reference_day, key)
+            primary = parse_weekly_intraday(payload, contract, reference_day, now)
+            primary["source"] = f"Massive {contract} · 5m chiusi"
+            if primary["provider_status"] == "DELAYED":
+                primary["source"] = f"Massive {contract} · 5m ritardati"
     except (requests.RequestException, ValueError, TypeError, KeyError, OSError,
             OverflowError):
+        pass
+    if not weekly_price_fresh(primary, now):
+        try:
+            payload = _fetch_yahoo_weekly_payload(contract, reference_day)
+            alternative = parse_weekly_intraday(payload, contract, reference_day, now)
+            alternative["source"] = f"Yahoo {yahoo_weekly_symbol(contract, reference_day)} · 5m ritardati"
+        except Exception:
+            # Optional provider failures must never break Daily.
+            alternative = None
+    values = select_weekly_source(primary, alternative, now)
+    if values is None:
         return None
+    values = dict(values)
+    values.pop("closed_prices", None)
+    values.update({
+        "price_fresh": weekly_price_fresh(values, now),
+        "previous_high": previous_week["high"],
+        "previous_low": previous_week["low"],
+        "upper_touched": values["high"] >= previous_week["high"],
+        "lower_touched": values["low"] <= previous_week["low"],
+        "last_day": values["asof"].astimezone(ZoneInfo("Europe/Rome")).date(),
+    })
+    return values
 
 
 def impulse_reference(frame, threshold_pct=1.3, body_fraction=0.60, lookback=20):
@@ -409,6 +506,7 @@ def render(reference_day=None, ticker="ES=F", market_name="SPX / ES",
             weekly_progress["current_price"] = float(bars.iloc[-1]["Close"])
             weekly_progress["source"] = "Ultima Daily ES chiusa"
             weekly_progress["asof"] = None
+            weekly_progress["price_fresh"] = False
     except (ValueError, TypeError, KeyError):
         # If OHLC is missing, a successfully verified Cboe GEX remains
         # available in its own small dark card; no stale or invented data.
