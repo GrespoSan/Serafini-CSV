@@ -208,30 +208,10 @@ def _ism_events(first, last):
 
 
 def _claims_events(first, last):
-    """Legge calendario FRED per l'anno 2026: ogni data deve comparire
-    esplicitamente nella pagina 2026 del report, no ricorrenze presunte.
-    Gli orari nella pagina FRED sono US Central e la pubblicazione ordinaria
-    e alle 07:30 CT = 08:30 ET. Non dedurre dati effettivamente rilasciati.
-    """
-    url = "https://fred.stlouisfed.org/releases/calendar?rid=180&y=2026"
-    html = _read(url)
-    readable = re.sub(r"<[^>]*>", " ", html)
-    readable = " ".join(readable.split())
-    if "Unemployment Insurance Weekly Claims Report" not in readable:
-        raise ValueError("Calendario FRED claims non riconosciuto")
-    out = []
-    names = ("January", "February", "March", "April", "May", "June",
-             "July", "August", "September", "October", "November", "December")
-    for month in names:
-        for m in re.finditer(r"\b" + month + r"\s+(\d{1,2}),?\s+2026\b", readable, re.I):
-            snippet = readable[m.end():m.end()+190]
-            if "Unemployment Insurance Weekly Claims Report" not in snippet:
-                continue
-            d = _date_month(month, m.group(1), "2026")
-            if first <= d <= last:
-                out.append(_event(d, 8, 30, "Richieste iniziali sussidio (Jobless Claims)",
-                                  "FRED / DOL", url))
-    return out
+    """Use published FRED release timestamps, never inferred Thursdays."""
+    from fred_release_calendar import fetch_fred_release
+    return fetch_fred_release("Richieste iniziali sussidio (Jobless Claims)", first, last)
+
 
 @st.cache_data(ttl=1800, max_entries=12, show_spinner=False)
 def load_calendar(first_day, last_day):
@@ -255,7 +235,7 @@ def load_calendar(first_day, last_day):
             failures[name] = type(exc).__name__
     # FRED is a distinct public calendar; use it when the BLS endpoint fails.
     # An offline, dated verification is useful but never marks a source healthy.
-    from fred_release_calendar import fetch_fred_bls, fetch_fred_release, verified_snapshot
+    from fred_release_calendar import fetch_fred_bls, verified_snapshot
     if "BLS" in failures:
         recovered, missing = fetch_fred_bls(first_day, last_day)
         events.extend(recovered)
@@ -267,14 +247,7 @@ def load_calendar(first_day, last_day):
             failures["BLS"] = "FRED parziale: " + ", ".join(missing)
             events.extend(e for e in verified_snapshot(first_day, last_day) if e["kind"] in missing)
     if "Jobless Claims" in failures:
-        try:
-            recovered = fetch_fred_release("Richieste iniziali sussidio (Jobless Claims)", first_day, last_day)
-            events.extend(recovered)
-            counts["Jobless Claims"] = len(recovered)
-            failures.pop("Jobless Claims")
-            healthy.append("Jobless Claims")
-        except Exception:
-            events.extend(e for e in verified_snapshot(first_day, last_day) if e["kind"].startswith("Richieste"))
+        events.extend(e for e in verified_snapshot(first_day, last_day) if e["kind"].startswith("Richieste"))
     unique = {}
     for e in events:
         key = (e["day"], e["clock"], e["kind"])
