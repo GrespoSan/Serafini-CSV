@@ -84,7 +84,7 @@ def _oi(value: str) -> int | None:
 
 
 def build_snapshot(payload: bytes, now: datetime, window: SessionWindow) -> OiExport:
-    """Prepare after the user confirms the expected OI date; clock is injected in tests."""
+    """Prepare with the calendar-derived OI date; clock is injected in tests."""
     if now.tzinfo is None or now.utcoffset() is None or window.close.utcoffset() is None:
         raise ValueError("Timestamp privo di timezone.")
     now = now.astimezone(NY)
@@ -164,13 +164,7 @@ def render(payload: bytes, digest: str) -> None:
         st.caption(f"SPXW 0DTE {window.expiry:%d/%m/%Y} · Fonte: OI originale del CSV Cboe caricato.")
         if window.close.hour < 16:
             st.warning(f"Chiusura cash ridotta alle {window.close:%H:%M} NY (XNYS): verificare Cboe e impostare l'orario di scadenza nel Pine.")
-        confirmed = st.checkbox(
-            f"Confermo OI attribuito alla seduta precedente ({window.oi_date:%d/%m/%Y})",
-            key=f"tv_oi_confirm_{digest}_{window.expiry.isoformat()}",
-            help="Il CSV Cboe non certifica la data OI per singolo contratto. La data proposta deriva dal calendario cash USA, non dall'ora del CSV.",
-        )
-        if not confirmed:
-            return
+        # Attribuzione automatica: seduta cash precedente dal calendario XNYS.
         identity = (digest, window.expiry, window.oi_date)
         cached = st.session_state.get("tv_oi_export_current")
         if not isinstance(cached, tuple) or len(cached) != 2 or cached[0] != identity:
@@ -185,7 +179,7 @@ def render(payload: bytes, digest: str) -> None:
         if now >= snapshot.close:
             st.info("Scadenza SPXW terminata.")
             return
-        st.caption(f"{snapshot.pairs}/{snapshot.candidates} strike · Disponibilità {snapshot.available:%H:%M} NY / {snapshot.available.astimezone(ROME):%H:%M} Roma · Data OI confermata dall'utente, non certificata dal CSV.")
+        st.caption(f"{snapshot.pairs}/{snapshot.candidates} strike · Disponibilità {snapshot.available:%H:%M} NY / {snapshot.available.astimezone(ROME):%H:%M} Roma · OI del {snapshot.oi_date:%d/%m/%Y} (seduta precedente inferita, non certificata dal CSV).")
         if snapshot.pairs < snapshot.candidates:
             st.warning(f"Esclusi {snapshot.candidates-snapshot.pairs} strike con OI mancante, non valido o duplicato. Nessuno zero inventato.")
         st.markdown("**Copia** con l'icona in alto a destra del riquadro e incolla in G. GEX PRO → Open Interest importato.")
