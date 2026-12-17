@@ -129,6 +129,16 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
             # Qualsiasi errore GEX non blocca il NET GAMMA Serafini.
             csv_bytes = upload.getvalue()
             csv_sha256 = hashlib.sha256(csv_bytes).hexdigest()
+            # Solo SPX: export OI per il Pine dinamico, separato da GEX/OCC/MT4.
+            # Nessun errore di questo pannello deve interrompere l'analisi CSV.
+            if symbol == "SPX" and market == "SP500":
+                try:
+                    from csv_tradingview_oi import render as render_tv_oi
+                    render_tv_oi(csv_bytes, csv_sha256)
+                except Exception as oi_exc:
+                    st.warning("Export OI TradingView non disponibile: " +
+                               (str(oi_exc) if isinstance(oi_exc, ValueError)
+                                else type(oi_exc).__name__))
             # La visualizzazione GEX non deve mai essere una dipendenza
             # necessaria per caricare NET GAMMA, grafici o Pine originale.
             st.session_state['csv_gex_current_source'] = {
