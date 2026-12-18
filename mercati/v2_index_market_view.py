@@ -300,8 +300,9 @@ def render(ticker):
             display = future if project_to_future else ticker
             render_pine_controls(
                 display, script,
-                f'{ticker}_{display}_NET_GAMMA_{day.isoformat()}.pine',
-                f'{ticker.lower()}', source_ticker=ticker,
+                f'{ticker}_{display}_NET_GAMMA_{"FOCUS_v2_" if ticker == "DJX" else ""}{day.isoformat()}.pine',
+                f'{ticker.lower()}{"_focus_v2" if ticker == "DJX" else ""}', source_ticker=ticker,
+                expect_focus=ticker == "DJX",
                 price_factor=factor if project_to_future else 1.0,
                 price_shift=basis if project_to_future else 0.0,
             )

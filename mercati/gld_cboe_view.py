@@ -297,8 +297,8 @@ def render_gld_cboe():
         pine_market = "GC / MGC" if projected else "GLD"
         render_pine_controls(
             pine_market, pine,
-            f'GLD_NET_GAMMA_{base_day.isoformat()}.pine',
-            'gld', source_ticker='GLD',
+            f'GLD_NET_GAMMA_FOCUS_v2_{base_day.isoformat()}.pine',
+            'gld_focus_v2', source_ticker='GLD', expect_focus=True,
             price_factor=axes['price_ratio'] if projected else 1.0,
         )
         if projected:

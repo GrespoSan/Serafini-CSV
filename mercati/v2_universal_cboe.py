@@ -329,10 +329,14 @@ def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=N
     render_functions = SPX_RENDER_FUNCTIONS
     main_draw_values, weekly_draw_values = "mainValues", "weeklyValues"
     focus_empty_notice = ""
+    focus_title_suffix, focus_header = "", ""
     if visual_focus_pct is not None:
         if ticker not in ("GLD", "DJX"):
             raise ValueError("Fascia visiva dedicata a Gold e Dow Jones.")
-        from mercati.gamma_visual_focus import pine_focus_options
+        from mercati.gamma_visual_focus import (pine_focus_options, FOCUS_EXPORT_VERSION,
+                                                FOCUS_EXPORT_MARKER)
+        focus_title_suffix = " · " + FOCUS_EXPORT_VERSION
+        focus_header = FOCUS_EXPORT_MARKER + "\n"
         focus_inputs, focus_prepare, focus_functions, level_names = pine_focus_options(
             visual_focus_pct, visual_focus_enabled, transform)
         inputs += focus_inputs
@@ -380,8 +384,8 @@ def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=N
     else
 {main_render}{weekly_render}{top3_code}{focus_empty_notice}'''
     return f'''//@version=6
-indicator("NET GAMMA UNIVERSALE {display_ticker} · CBOE", overlay=true, max_lines_count=500, max_labels_count=35)
-// Fotografia CBOE statica; rigenerare il Pine per aggiornare.
+indicator("NET GAMMA UNIVERSALE {display_ticker} · CBOE{focus_title_suffix}", overlay=true, max_lines_count=500, max_labels_count=35)
+{focus_header}// Fotografia CBOE statica; rigenerare il Pine per aggiornare.
 // Strike originali {ticker}. Eventuale conversione futura SOLO per coordinate visuali.
 // Formula: Call (OI+Volume)*Gamma - Put (OI+Volume)*Gamma.
 // Scala Gamma comune tra scadenze.

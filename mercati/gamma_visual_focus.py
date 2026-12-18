@@ -2,6 +2,8 @@
 import math
 
 DEFAULT_FOCUS_PCT = {"GLD": 2.0, "DJX": 2.5}
+FOCUS_EXPORT_VERSION = "FOCUS v2"
+FOCUS_EXPORT_MARKER = "// SERAFINI_PINE_FOCUS_V2"
 
 
 def validate_focus_pct(pct):
@@ -72,7 +74,7 @@ def describe_focus(limits, pct, name, projected):
 # Do not alter arrays of original Gamma or risk blocking a visible profile
 # with the scale guard for an out-of-view strike.
 PINE_FOCUS_FUNCTIONS = """gammaFocusContains(float y) =>
-    not gammaFocusEnabled or na(close) or (y >= close * (1.0 - gammaFocusPct / 100.0) and y <= close * (1.0 + gammaFocusPct / 100.0))
+    not gammaFocusEnabled or na(close) or (math.abs(y - close) <= close * gammaFocusPct / 100.0)
 
 gammaFocusProfile(array<float> levels, array<float> values, array<float> outLevels, array<float> outValues) =>
     int n = array.size(levels)
@@ -116,3 +118,12 @@ def pine_focus_options(pct, enabled, transformed):
         f"    gammaFocusTop({names[3]}, focusTopPuts)\n"
     )
     return inputs, prepare, PINE_FOCUS_FUNCTIONS, names
+
+
+def verify_focus_export(code):
+    """Prevent presenting an old or incomplete Pine as the new export."""
+    required = (FOCUS_EXPORT_MARKER, FOCUS_EXPORT_VERSION,
+                "gammaFocusEnabled = input.bool(", "gammaFocusPct = input.float(",
+                "gammaFocusProfile(", "renderProfile(focusMainLevels, focusMainValues,")
+    if not all(token in code for token in required):
+        raise ValueError("Pine FOCUS v2 non presente o incompleto: esportazione bloccata.")
