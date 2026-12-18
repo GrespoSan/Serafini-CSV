@@ -6,11 +6,34 @@ from datetime import date, timedelta
 
 
 def weekly_expiry(trading_day: date) -> date:
-    """Regola Serafini: lun-gio venerdì corrente; ven venerdì successivo."""
+    """Weekly: ultima seduta cash della settimana, distinta dalla 0DTE.
+
+    XNYS è lo stesso calendario cash usato da spx_csv_session (proxy
+    per le chiusure USA, non calendario delle ore estese Cboe).
+    Se il venerdì è festivo, la scadenza EOW è anticipata all'ultima
+    seduta della settimana. In tale seduta, Weekly passa alla settimana
+    seguente, evitando di conteggiare due volte la 0DTE.
+    """
     if trading_day.weekday() >= 5:
         raise ValueError('Data dello snapshot non feriale')
-    this_friday = trading_day + timedelta(days=4-trading_day.weekday())
-    return this_friday + timedelta(days=7) if trading_day.weekday() == 4 else this_friday
+    import exchange_calendars as xcals
+
+    friday = trading_day + timedelta(days=4 - trading_day.weekday())
+    monday = friday - timedelta(days=4)
+    next_friday = friday + timedelta(days=7)
+    cal = xcals.get_calendar("XNYS", start=monday - timedelta(days=7),
+                             end=next_friday + timedelta(days=7))
+    sessions = cal.schedule.index.date
+
+    def last_session(week_end: date) -> date:
+        week_start = week_end - timedelta(days=4)
+        dates = [d for d in sessions if week_start <= d <= week_end]
+        if not dates:
+            raise ValueError(f"Nessuna seduta cash verificabile per la settimana del {week_end:%d/%m/%Y}.")
+        return max(dates)
+
+    expiry = last_session(friday)
+    return last_session(next_friday) if trading_day >= expiry else expiry
 
 
 def gamma_comparison(levels: dict, offset: float, upper: float, lower: float):
