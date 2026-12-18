@@ -343,9 +343,9 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
     weekly_exp = weekly_expiry(day)
     st.caption(f"**Scadenze:** 0DTE {day:%d/%m/%Y} · Weekly {weekly_exp:%d/%m/%Y}")
     technical_notes.append(
-        "Selezione Weekly Serafini: dal lunedì al giovedì venerdì corrente; "
-        "il venerdì, venerdì successivo. In caso di festività occorre "
-        "verificare la scadenza effettiva disponibile nel CSV."
+        "Selezione Weekly Serafini: ultima seduta cash della settimana "
+        "secondo il calendario XNYS; nell'ultima seduta si usa la settimana "
+        "successiva. La scadenza deve essere effettivamente presente nel CSV."
     )
     # Mostra il perimetro REALE del CSV: una fotografia scaricata con
     # filtro "dicembre" non è la catena 0DTE della data di acquisizione.
@@ -372,8 +372,8 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
     }
     computed_profiles = {}
     candidate_0dte = None
-    if day.weekday() == 4:
-        st.caption("Venerdì: 0DTE odierna · Weekly venerdì successivo.")
+    if (weekly_exp - day).days >= 5 or weekly_exp.weekday() != 4:
+        st.caption(f"0DTE odierna · Weekly {weekly_exp:%d/%m/%Y} (calendario cash USA).")
     # Build both profiles before drawing so the same numeric range is available.
     profile_errors = {}
     for title, expiry in [('0DTE', day), ('Weekly', weekly_exp)]:
