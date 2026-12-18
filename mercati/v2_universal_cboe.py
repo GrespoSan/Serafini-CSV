@@ -192,8 +192,7 @@ def _chart(group, ticker, common_x):
     return fig
 
 
-def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=None,
-          visual_focus_pct=None, visual_focus_enabled=True):
+def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=None):
     """Same Serafini histogram renderer and one common Gamma scale for both profiles."""
     from mercati.pine_export import _pine_array, _initial_manual_scale, _top_gamma_rows
     from mercati.pine_spx_visual import spx_inputs, SPX_RENDER_FUNCTIONS
@@ -326,40 +325,6 @@ def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=N
         "GC" if future_mode and ticker == "GLD" else
         "CL" if future_mode and ticker == "USO" else ticker
     )
-    render_functions = SPX_RENDER_FUNCTIONS
-    main_draw_values, weekly_draw_values = "mainValues", "weeklyValues"
-    focus_empty_notice = ""
-    focus_title_suffix, focus_header = "", ""
-    if visual_focus_pct is not None:
-        if ticker not in ("GLD", "DJX"):
-            raise ValueError("Fascia visiva dedicata a Gold e Dow Jones.")
-        from mercati.gamma_visual_focus import (pine_focus_options, FOCUS_EXPORT_VERSION,
-                                                FOCUS_EXPORT_MARKER)
-        focus_title_suffix = " · " + FOCUS_EXPORT_VERSION
-        focus_header = FOCUS_EXPORT_MARKER + "\n"
-        focus_inputs, focus_prepare, focus_functions, level_names = pine_focus_options(
-            visual_focus_pct, visual_focus_enabled, transform)
-        inputs += focus_inputs
-        future_prepare += focus_prepare
-        render_functions += "\n\n" + focus_functions
-        main_render = main_render.replace(
-            f"renderProfile({level_names[0]}, mainValues,",
-            "renderProfile(focusMainLevels, focusMainValues,")
-        weekly_render = weekly_render.replace(
-            f"renderProfile({level_names[1]}, weeklyValues,",
-            "renderProfile(focusWeeklyLevels, focusWeeklyValues,")
-        top3_code = top3_code.replace(
-            f"drawOdteTopProjections({level_names[2]}, {level_names[3]})",
-            "drawOdteTopProjections(focusTopCalls, focusTopPuts)")
-        main_draw_values, weekly_draw_values = "focusMainValues", "focusWeeklyValues"
-        focus_empty_notice = (
-            '\n    if gammaFocusEnabled and (showCurrentOdte or (showCurrentWeekly and array.size(weeklyValues) > 0)) '
-            'and (not showCurrentOdte or array.size(focusMainValues) == 0) '
-            'and (not showCurrentWeekly or array.size(focusWeeklyValues) == 0)\n'
-            '        label noFocus = label.new(bar_index + 10, close, "Nessuno strike nella fascia visiva. Allarga la fascia o disattiva il filtro.", style=label.style_label_left, color=color.orange, textcolor=color.black, size=size.small)\n'
-            '        array.push(drawnLabels, noFocus)'
-        )
-
     # Keep exactly the common SPX renderProfile function and line/label
     # cleanup; adapt only the per-column drawing scale and safety check.
     draw = f'''if barstate.islast and validTicker
@@ -371,9 +336,9 @@ def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=N
     array.clear(drawnLabels)
 {future_prepare}    float actualScale = gammaPerCandle
     int weeklyCenter = offsetOdte + offsetWeekly
-    bool beyondLimit = offsetOdte >= 480 or (showCurrentWeekly and array.size({weekly_draw_values}) > 0 and weeklyCenter >= 480)
-    float safeMain = showCurrentOdte ? requiredScale({main_draw_values}, offsetOdte) : 0.0
-    float safeWeekly = showCurrentWeekly ? requiredScale({weekly_draw_values}, weeklyCenter) : 0.0
+    bool beyondLimit = offsetOdte >= 480 or (showCurrentWeekly and array.size(weeklyValues) > 0 and weeklyCenter >= 480)
+    float safeMain = showCurrentOdte ? requiredScale(mainValues, offsetOdte) : 0.0
+    float safeWeekly = showCurrentWeekly ? requiredScale(weeklyValues, weeklyCenter) : 0.0
     bool unsafeScale = actualScale < math.max(safeMain, safeWeekly) * 0.999999
     if beyondLimit
         label warn = label.new(bar_index + 10, close, "Distanza profili oltre +500 barre: riduci gli offset.", style=label.style_label_left, color=color.orange, textcolor=color.black, size=size.small)
@@ -382,10 +347,10 @@ def _pine(ticker, groups, *, future_mode=False, future_basis=0.0, future_ratio=N
         label warn = label.new(bar_index + 10, close, "Scala Gamma troppo piccola: aumenta Gamma/barra per il profilo interessato.", style=label.style_label_left, color=color.orange, textcolor=color.black, size=size.small)
         array.push(drawnLabels, warn)
     else
-{main_render}{weekly_render}{top3_code}{focus_empty_notice}'''
+{main_render}{weekly_render}{top3_code}'''
     return f'''//@version=6
-indicator("NET GAMMA UNIVERSALE {display_ticker} · CBOE{focus_title_suffix}", overlay=true, max_lines_count=500, max_labels_count=35)
-{focus_header}// Fotografia CBOE statica; rigenerare il Pine per aggiornare.
+indicator("NET GAMMA UNIVERSALE {display_ticker} · CBOE", overlay=true, max_lines_count=500, max_labels_count=35)
+// Fotografia CBOE statica; rigenerare il Pine per aggiornare.
 // Strike originali {ticker}. Eventuale conversione futura SOLO per coordinate visuali.
 // Formula: Call (OI+Volume)*Gamma - Put (OI+Volume)*Gamma.
 // Scala Gamma comune tra scadenze.
@@ -404,7 +369,7 @@ var array<float> topCalls = {_pine_array(tc, "strike")}
 var array<float> topPuts = {_pine_array(tp, "strike")}
 {future_arrays}
 
-{render_functions}
+{SPX_RENDER_FUNCTIONS}
 
 {draw}
 '''

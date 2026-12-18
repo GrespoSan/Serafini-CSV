@@ -116,7 +116,7 @@ def render_gld_cboe():
         st.error("Serve una chiusura GLD precedente valida.")
         return
 
-    band = st.number_input("Fascia di calcolo strike ± % dal close GLD precedente",
+    band = st.number_input("Fascia strike ± % dal close GLD precedente",
                            min_value=0.5, max_value=10.0, value=3.0,
                            step=0.5, key="gld_cboe_band")
     price = current_price(data)
@@ -176,15 +176,8 @@ def render_gld_cboe():
     if len(shared_ticks) > 80:
         step = (len(shared_ticks) + 79) // 80
         shared_ticks = shared_ticks[::step]
-    from mercati.gamma_visual_focus import (
-        render_focus_controls, focus_range, describe_focus, visible_count)
-    focus_enabled, focus_pct = render_focus_controls("GLD")
-    focus_native = focus_range(price, focus_pct) if focus_enabled else None
-    axes = chart_price_axes("GLD", mapping, focus_native or ylim, shared_ticks)
+    axes = chart_price_axes("GLD", mapping, ylim, shared_ticks)
     projected = axes["projected"]
-    if focus_enabled:
-        describe_focus(axes["y_range"] if focus_native is not None else None,
-                       focus_pct, axes["axis_symbol"], projected)
     st.markdown("**NET GAMMA GC CONTINUO · " + ("0DTE" if is_0dte else "Principale (non 0DTE)") + " / Weekly**")
     from mercati.v2_gamma_summary import render_gamma_summary
     render_gamma_summary(good, net_key="net", call_key="call", put_key="put")
@@ -227,10 +220,6 @@ def render_gld_cboe():
                 stamp, st.session_state.get("gld_cboe_import_rome"),
                 st.session_state.get("gld_cboe_source", ""))
             shown = visual_groups[title]
-            if focus_native is not None:
-                count = visible_count(shown["rows"], focus_native)
-                if count == 0:
-                    st.caption("Nessuno strike nella fascia visiva. Allarga la fascia o disattiva il filtro.")
             extra = extension_info[title].get("extra", 0)
             if extra:
                 st.caption(f"Estensione grafica: +{extra} strike autentici; "
@@ -269,9 +258,7 @@ def render_gld_cboe():
     # The current exporter reads source SHA and Cboe timestamp from session state.
     st.session_state["gld_cboe_timestamp"] = stamp
 
-    # Il Pine conserva anche gli strike fuori dalla fascia visiva, per poter
-    # seguire il prezzo del grafico senza alterare la fotografia Cboe.
-    # La proiezione future
+    # Pine sullo stesso set di strike Cboe dei grafici; la proiezione future
     # e' consentita solo se il mapping M5 ETF/future e' stato verificato.
     from mercati.v2_universal_cboe import _pine as make_etf_pine
     from mercati.pine_ui import render_pine_controls
@@ -292,13 +279,12 @@ def render_gld_cboe():
         pine = make_etf_pine(
             "GLD", pine_groups, future_mode=projected,
             future_ratio=axes['price_ratio'] if projected else None,
-            visual_focus_pct=focus_pct, visual_focus_enabled=focus_enabled,
         )
         pine_market = "GC / MGC" if projected else "GLD"
         render_pine_controls(
             pine_market, pine,
-            f'GLD_NET_GAMMA_FOCUS_v2_{base_day.isoformat()}.pine',
-            'gld_focus_v2', source_ticker='GLD', expect_focus=True,
+            f'GLD_NET_GAMMA_{base_day.isoformat()}.pine',
+            'gld', source_ticker='GLD',
             price_factor=axes['price_ratio'] if projected else 1.0,
         )
         if projected:

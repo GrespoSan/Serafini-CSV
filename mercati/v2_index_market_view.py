@@ -141,8 +141,7 @@ def render(ticker):
         key=f"{prefix}_expiry",
     )
     band = st.number_input(
-        ("Fascia di calcolo strike ± % dal close precedente" if ticker == "DJX"
-         else "Fascia strike ± % dal close precedente (comune)"),
+        "Fascia strike ± % dal close precedente (comune)",
         min_value=0.5, max_value=25.0, value=5.0, step=0.5,
         key=f"{prefix}_band",
     )
@@ -283,11 +282,6 @@ def render(ticker):
     if not groups:
         st.error("Nessun profilo CBOE validato: nessun Pine generato.")
         return
-    focus_enabled, focus_pct = False, None
-    if ticker == "DJX":
-        from mercati.gamma_visual_focus import (
-            render_focus_controls, focus_range, describe_focus, visible_count)
-        focus_enabled, focus_pct = render_focus_controls(ticker)
     def _show_index_pine(project_to_future):
         from mercati.v2_universal_cboe import _pine
         from mercati.pine_ui import render_pine_controls
@@ -295,14 +289,12 @@ def render(ticker):
             script = _pine(
                 ticker, groups, future_mode=project_to_future,
                 future_basis=basis if project_to_future else 0.0,
-                visual_focus_pct=focus_pct, visual_focus_enabled=focus_enabled,
             )
             display = future if project_to_future else ticker
             render_pine_controls(
                 display, script,
-                f'{ticker}_{display}_NET_GAMMA_{"FOCUS_v2_" if ticker == "DJX" else ""}{day.isoformat()}.pine',
-                f'{ticker.lower()}{"_focus_v2" if ticker == "DJX" else ""}', source_ticker=ticker,
-                expect_focus=ticker == "DJX",
+                f'{ticker}_{display}_NET_GAMMA_{day.isoformat()}.pine',
+                f'{ticker.lower()}', source_ticker=ticker,
                 price_factor=factor if project_to_future else 1.0,
                 price_shift=basis if project_to_future else 0.0,
             )
@@ -343,17 +335,9 @@ def render(ticker):
         strikes = [row["strike"] for row in rows]
         margin = max((max(strikes) - min(strikes)) * .08, .01)
         native_y = [min(strikes) - margin, max(strikes) + margin]
-        focused = None
-        if focus_enabled:
-            focused = focus_range(doc["data"].get("current_price"), focus_pct)
-            describe_focus(focused, focus_pct, ticker, False)
-            if focused is not None:
-                native_y = focused
         for (name, group), column in zip(groups.items(), st.columns(len(groups))):
             column.plotly_chart(_chart(group, ticker, 1, 0, native_x, native_y, close, name),
                                 key=f"{prefix}_native_{name}_{day}")
-            if focused is not None and visible_count(group["rows"], focused) == 0:
-                column.caption("Nessuno strike nella fascia visiva. Allarga la fascia o disattiva il filtro.")
         _show_index_price_compare()
         _show_index_pine(project_to_future=False)
         return
@@ -363,13 +347,6 @@ def render(ticker):
     span = max(projected) - min(projected)
     margin = max(span * 0.08, 1.0)
     common_y = [min(projected) - margin, max(projected) + margin]
-    focused = None
-    if focus_enabled:
-        focused = focus_range(doc["data"].get("current_price"), focus_pct,
-                              factor=factor, shift=basis)
-        describe_focus(focused, focus_pct, future, True)
-        if focused is not None:
-            common_y = focused
     cols = st.columns(len(groups), gap="medium")
     for (name, group), col in zip(groups.items(), cols):
         with col:
@@ -379,9 +356,6 @@ def render(ticker):
                 use_container_width=True,
                 key=f"{prefix}_chart_{name}_{day}",
             )
-            if focused is not None and visible_count(
-                    group["rows"], focused, factor=factor, shift=basis) == 0:
-                st.caption("Nessuno strike nella fascia visiva. Allarga la fascia o disattiva il filtro.")
             st.caption(f"{len(group['rows'])} strike originali · "
                        f"copertura {group['coverage']:.0%}")
     _show_index_price_compare()

@@ -50,8 +50,7 @@ def prepare_pine_with_csv_gex(code: str, key: str, *, source_ticker: str,
 
 
 def render_pine_controls(market: str, code: str, filename: str, key: str, *,
-                         source_ticker: str, price_factor=1.0, price_shift=0.0,
-                         expect_focus=False):
+                         source_ticker: str, price_factor=1.0, price_shift=0.0):
     """Download e copia usano lo stesso Pine, con GEX automatico se valido."""
     if not code or not code.startswith("//@version=6"):
         raise ValueError("Codice Pine v6 assente o incompleto.")
@@ -59,23 +58,15 @@ def render_pine_controls(market: str, code: str, filename: str, key: str, *,
         code, key, source_ticker=source_ticker,
         price_factor=price_factor, price_shift=price_shift,
     )
-    suffix = ""
-    if expect_focus:
-        from mercati.gamma_visual_focus import verify_focus_export, FOCUS_EXPORT_VERSION
-        verify_focus_export(code)
-        suffix = " · " + FOCUS_EXPORT_VERSION
-        st.caption("Pine " + FOCUS_EXPORT_VERSION +
-                   " · Fascia dinamica dal prezzo del grafico TradingView. "
-                   "Gli array degli strike sono conservati; il filtro agisce sul disegno.")
     download_col, copy_col = st.columns(2, gap="small")
     with download_col:
         st.download_button(
-            f"Scarica Pine {market} · fotografia corrente{suffix}",
+            f"Scarica Pine {market} · fotografia corrente",
             data=code, file_name=filename, mime="text/plain",
             key=f"pine_download_{key}", on_click="ignore",
         )
     with copy_col:
         with st.container(key=f"pine_copy_{key}"):
-            with st.expander("Visualizza e copia codice Pine" + suffix, expanded=False):
+            with st.expander("Visualizza e copia codice Pine", expanded=False):
                 st.caption("Usa l'icona Copia per incollare il sorgente in TradingView.")
                 st.code(code, language=None, wrap_lines=False)
