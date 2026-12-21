@@ -1,0 +1,24 @@
+{
+  "version": "SPX-macro-v1",
+  "week_start": "2026-12-21",
+  "week_end": "2026-12-25",
+  "selected_at": "2026-12-21T16:11:51.312606+01:00",
+  "ex_ante": true,
+  "missing_sources": [],
+  "candidates": [
+    {
+      "day": "2026-12-23",
+      "clock": "14:30",
+      "kind": "PCE / Redditi e consumi",
+      "priority": "ALTA",
+      "status": "scheduled",
+      "provider": "BEA",
+      "source": "https://www.bea.gov/news/schedule/",
+      "detail": "Personal Income and Outlays, November 2026",
+      "score": 85,
+      "title": "PCE — Inflazione e consumi USA",
+      "reason": "Inflazione PCE, incluso il Core PCE.",
+      "related": []
+    }
+  ]
+}
