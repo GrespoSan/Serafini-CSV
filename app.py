@@ -216,17 +216,19 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                 st.session_state[f"serafini_selected_snapshot_{week}"] = store.filename
                 asia_panel = render(store, week, snaps, [], show_heading=False, selector_external=True)
                 if role == "admin" and asia_panel:
-                    try:
-                        from daily_research_export import render_admin
-                        render_admin(asia_panel, csv_sha256, role)
-                    except Exception as research_exc:
-                        st.warning("Daily Research Lab non disponibile: " + type(research_exc).__name__)
-                    if st.button(
+                    action_bar = st.container(horizontal=True, gap="small")
+                    mt4_clicked = action_bar.button(
                         "INVIA A MT4", type="primary", key="csv_mt4_send",
                         help="Invia 100 strike reali per scadenza (50+50). "
                              "Il nucleo Serafini 25+25 resta invariato; "
                              "stesso feed manuale di SPX.",
-                    ):
+                    )
+                    try:
+                        from daily_research_export import render_admin
+                        render_admin(asia_panel, csv_sha256, role, action_bar)
+                    except Exception as research_exc:
+                        st.warning("Daily Research Lab non disponibile: " + type(research_exc).__name__)
+                    if mt4_clicked:
                         try:
                             from mt4_manual import build_feed, publish, ManualStore
                             payload = build_feed(
