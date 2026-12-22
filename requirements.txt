@@ -11,3 +11,4 @@ exchange_calendars>=4.6,<5
 python-dotenv>=1.0,<2
 requests>=2.31,<3
 tzdata>=2024.1
+google-auth>=2.35,<3

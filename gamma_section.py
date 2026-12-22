@@ -963,6 +963,7 @@ La sensibilità delle opzioni non è fissa. Può cambiare perché:
 
     asia_panel = {
         'day': day, 'c1_es': asia_c1, 'p1_es': asia_p1,
+        'research_core': core_summary, 'research_es_quote': es_quote,
         'level_context': asia_level_context,
         # Exact same ES-SPX basis already used for NET GAMMA and Pine.
         # A missing basis must NOT be silently replaced by zero.
