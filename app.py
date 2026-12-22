@@ -119,6 +119,8 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
             "[↗ Apri Cboe (NVDA)](https://www.cboe.com/data/quotes/NVDA/options)"
         )
     upload = st.file_uploader("Carica il CSV della catena opzioni Cboe", type=["csv"], key=f"csv_{market}")
+    if upload is None and role == "admin":
+        st.session_state.pop("research_upload", None)
     if upload is not None:
         try:
             if equity:
@@ -129,6 +131,10 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
             # Qualsiasi errore GEX non blocca il NET GAMMA Serafini.
             csv_bytes = upload.getvalue()
             csv_sha256 = hashlib.sha256(csv_bytes).hexdigest()
+            if role == "admin" and market == "SP500":
+                captured = st.session_state.get("research_upload")
+                if not captured or captured[0] != csv_sha256:
+                    st.session_state["research_upload"] = (csv_sha256, datetime.now(ZoneInfo("Europe/Rome")))
             # Solo SPX: export OI per il Pine dinamico, separato da GEX/OCC/MT4.
             # Nessun errore di questo pannello deve interrompere l'analisi CSV.
             if symbol == "SPX" and market == "SP500":
@@ -210,6 +216,11 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                 st.session_state[f"serafini_selected_snapshot_{week}"] = store.filename
                 asia_panel = render(store, week, snaps, [], show_heading=False, selector_external=True)
                 if role == "admin" and asia_panel:
+                    try:
+                        from daily_research_export import render_admin
+                        render_admin(asia_panel, csv_sha256, role)
+                    except Exception as research_exc:
+                        st.warning("Daily Research Lab non disponibile: " + type(research_exc).__name__)
                     if st.button(
                         "INVIA A MT4", type="primary", key="csv_mt4_send",
                         help="Invia 100 strike reali per scadenza (50+50). "
