@@ -813,7 +813,7 @@ def render(reference_day=None, ticker="ES=F", market_name="SPX / ES",
                 </table>
             </div>
             <p>Non è un segnale automatico di inversione.</p>
-            <p>Avevamo inoltre annotato che il passaggio della struttura del VIX da backwardation a contango può favorire un recupero dopo una discesa.</p>
+            <p>NB il passaggio della struttura del VIX da backwardation a contango può favorire un recupero dopo una discesa.</p>
         </div>
     </details>
 </div>
