@@ -39,10 +39,13 @@ def common_price_layout(groups, offset=None, reference=None, quote=None):
                 pass
     low, high = min(bounds), max(bounds)
     pad = max(2.0, (high-low)*.025)
-    ticks = strikes[::max(1, ceil(len(strikes)/45))]
+    # Compact dashboard: preserve every plotted strike and the shared
+    # vertical bounds; reduce only height and label density.
     count = max(len(g.get("rows", [])) for g in groups.values())
-    return dict(height=max(520, min(1250, count*12)),
-                range=[low-pad, high+pad], ticks=ticks)
+    height = max(440, min(620, count * 5))
+    tick_limit = max(12, min(24, (height - 118) // 22))
+    ticks = strikes[::max(1, ceil(len(strikes) / tick_limit))]
+    return dict(height=height, range=[low-pad, high+pad], ticks=ticks)
 
 
 def apply_common_price_layout(fig, layout):
