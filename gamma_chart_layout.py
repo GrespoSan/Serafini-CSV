@@ -48,8 +48,15 @@ def common_price_layout(groups, offset=None, reference=None, quote=None):
 def apply_common_price_layout(fig, layout):
     if layout is None:
         return
-    fig.update_layout(height=layout["height"], margin=dict(l=15,r=20,t=40,b=48,
-                      autoexpand=False), showlegend=False)
+    # Same fixed plot area on all 2/3 columns: reserve room for full ES ticks,
+    # axis titles and x-axis tick labels. A 15 px left margin clipped the prices.
+    fig.update_layout(height=layout["height"],
+                      autosize=True,
+                      margin=dict(l=88, r=32, t=48, b=70, autoexpand=False),
+                      title_font_size=13, showlegend=False)
     fig.update_yaxes(range=layout["range"], tickmode="array", tickvals=layout["ticks"],
-                     ticktext=[f"{v:g}" for v in layout["ticks"]], automargin=False)
-    fig.update_xaxes(automargin=False)
+                     ticktext=[f"{v:g}" for v in layout["ticks"]],
+                     tickfont=dict(size=11), title_font=dict(size=11),
+                     title_standoff=8, automargin=False)
+    fig.update_xaxes(tickfont=dict(size=11), title_font=dict(size=11),
+                     title_standoff=10, automargin=False)
