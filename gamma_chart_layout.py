@@ -18,34 +18,51 @@ def profile_header(title, expiry_text, detail, highlight=""):
     st.caption(detail)
 
 
-def common_price_layout(groups, offset=None, reference=None, quote=None):
+def common_price_layout(groups, offset=None, reference=None, quote=None, *,
+                        core_groups=None, show_full=False):
     shift = float(offset) if offset is not None and isfinite(float(offset)) else 0.0
     strikes = sorted({float(r["strike_spx"]) + shift
                       for group in groups.values() for r in group.get("rows", [])})
     if not strikes:
         return None
-    bounds = list(strikes)
+    anchors = []
     if offset is not None:
         if reference is not None and isfinite(float(reference)):
-            bounds.append(float(reference) + shift)
+            anchors.append(float(reference) + shift)
         if isinstance(quote, dict):
             try:
                 price, age = float(quote["price"]), float(quote["age_minutes"])
                 if (quote.get("source") in ("YAHOO_FINANCE_CHART", "MASSIVE_FUTURES_5MIN")
                         and quote.get("observed_rome") and quote.get("symbol")
                         and isfinite(price) and price > 0 and isfinite(age) and 0 <= age <= 90):
-                    bounds.append(price)
+                    anchors.append(price)
             except (KeyError, ValueError, TypeError, OverflowError):
                 pass
-    low, high = min(bounds), max(bounds)
-    pad = max(2.0, (high-low)*.025)
-    # Compact dashboard: preserve every plotted strike and the shared
-    # vertical bounds; reduce only height and label density.
+    def padded_range(values):
+        low, high = min(values), max(values)
+        pad = max(2.0, (high-low)*.025)
+        return [low-pad, high+pad]
+
+    full_range = padded_range(strikes + anchors)
     count = max(len(g.get("rows", [])) for g in groups.values())
-    height = max(440, min(620, count * 5))
-    tick_limit = max(12, min(24, (height - 118) // 22))
-    ticks = strikes[::max(1, ceil(len(strikes) / tick_limit))]
-    return dict(height=height, range=[low-pad, high+pad], ticks=ticks)
+    full_height = max(520, min(1250, count * 12))
+    full_ticks = strikes[::max(1, ceil(len(strikes) / 45))]
+    visible = full_range
+    if not show_full and core_groups:
+        core = sorted({float(r["strike_spx"]) + shift
+                       for group in core_groups.values()
+                       for r in group.get("rows", [])})
+        if core:
+            clipped = padded_range(core + anchors)
+            visible = [max(full_range[0], clipped[0]), min(full_range[1], clipped[1])]
+    # Preserve the old pixels-per-price-point ratio: crop the viewport
+    # instead of compressing the entire extended profile.
+    plot_margins = 118  # top 48 + bottom 70, same for all three charts
+    ratio = (visible[1] - visible[0]) / (full_range[1] - full_range[0])
+    height = round(plot_margins + (full_height - plot_margins) * ratio)
+    ticks = [v for v in full_ticks if visible[0] <= v <= visible[1]]
+    return dict(height=height, range=visible, ticks=ticks)
+
 
 
 def apply_common_price_layout(fig, layout):
