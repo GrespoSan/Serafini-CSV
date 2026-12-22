@@ -674,7 +674,16 @@ def render(store, week, snaps, logs, *, show_heading=True, selector_external=Fal
         else:
             st.info("Profilo volumi N/D per la fotografia selezionata.")
     from gamma_chart_layout import profile_header, common_price_layout, apply_common_price_layout
-    price_layout = common_price_layout(visual_profiles, offset, ref, es_quote)
+    show_full_prices = st.checkbox(
+        "Mostra intero intervallo prezzi", value=False, key="gamma_show_full_prices",
+        help="Disattivato: mostra la fascia dei 50 strike originali e i riferimenti ES "
+             "senza comprimere la scala. Attivato: mostra anche tutta l'estensione. "
+             "Non modifica calcoli, strike esportati o Pine.",
+    )
+    price_layout = common_price_layout(
+        visual_profiles, offset, ref, es_quote,
+        core_groups=computed_profiles, show_full=show_full_prices,
+    )
     profile_cols = st.columns(3 if volume_expiry else 2, gap='small')
     for (title, expiry), profile_col in zip(
             [('0DTE', day), ('Weekly', weekly_exp)], profile_cols):
