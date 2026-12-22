@@ -177,7 +177,7 @@ def render_admin(panel, sha, role, button_container):
                  "Orario PRE/POST 09:46 ricavato automaticamente dal CSV.")
     if not enabled:
         help_text = "Collegamento non ancora abilitato nei Secrets privati."
-    click = button_container.button("INVIA AL DAILY RESEARCH LAB",
+    click = button_container.button("INVIA AL DAILY RESEARCH LAB - EXCEL",
                                     key="research_send", type="secondary",
                                     disabled=not enabled, help=help_text)
     if not click or not enabled:
