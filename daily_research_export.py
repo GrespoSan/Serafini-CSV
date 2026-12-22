@@ -162,49 +162,37 @@ def publish(client, row, role, authenticated):
             raise RuntimeError("Verifica scrittura Diario non riuscita.")
         return "Snapshot archiviato; valore Net Gamma inserito nel Diario."
 
-def render_admin(panel, sha, role):
+def render_admin(panel, sha, role, button_container):
     import streamlit as st
     require_admin(role, st.session_state.get("accesso") is True
                   and st.session_state.get("role") == "admin")
     cfg = st.secrets.get("daily_research")
-    with st.expander("Daily Research Lab · ES (amministratore)", expanded=False):
-        if not cfg or cfg.get("enabled") is not True:
-            st.info("Collegamento non ancora configurato nei Secrets privati.")
-            return
-        captured = st.session_state.get("research_upload")
-        if not captured or captured[0] != sha:
-            captured = (sha, datetime.now(ROME))
-            st.session_state["research_upload"] = captured
-        uploaded = captured[1]
-        st.caption("Prezzi futures ES; gamma calcolato su opzioni SPX (formula Serafini originale).")
+    enabled = bool(cfg and cfg.get("enabled") is True)
+    captured = st.session_state.get("research_upload")
+    if not captured or captured[0] != sha:
+        captured = (sha, datetime.now(ROME))
+        st.session_state["research_upload"] = captured
+    uploaded = captured[1]
+    help_text = ("Invia il Net Gamma Serafini e i dati ES al diario privato. "
+                 "Orario PRE/POST 09:46 ricavato automaticamente dal CSV.")
+    if not enabled:
+        help_text = "Collegamento non ancora abilitato nei Secrets privati."
+    click = button_container.button("INVIA AL DAILY RESEARCH LAB",
+                                    key="research_send", type="secondary",
+                                    disabled=not enabled, help=help_text)
+    if not click or not enabled:
+        return
+    try:
+        row = build_row(panel, sha, uploaded)
         try:
-            acquired = csv_capture(panel, sha, uploaded)
-        except (ValueError, KeyError, TypeError) as exc:
-            st.warning(str(exc) if isinstance(exc, ValueError) else "Timestamp CSV non verificabile.")
+            client = Sheets(cfg)
+        except Exception:
+            st.error("Configurazione privata Google Sheets non valida.")
             return
-        slot = "PRE 09:46" if acquired.time() < CUTOFF else "POST 09:46"
-        st.markdown(f"**Fotografia CSV CBOE: {acquired:%d/%m/%Y · %H:%M} Roma · {slot}**")
-        st.caption("Orario rilevato automaticamente dal CSV, indipendente dall'ora di caricamento.")
-        automatic = st.checkbox("Invio automatico al caricamento",
-                                value=False, key="research_auto")
-        click = st.button("INVIA AL DAILY RESEARCH LAB", key="research_send")
-        if not (automatic or click):
-            return
-        try:
-            row = build_row(panel, sha, uploaded)
-            guard = row[0]
-            if automatic and not click and st.session_state.get("research_sent") == guard:
-                st.caption("Snapshot già trasmesso in questa sessione.")
-                return
-            try:
-                client = Sheets(cfg)
-            except Exception:
-                st.error("Configurazione privata Google Sheets non valida.")
-                return
-            result = publish(client, row, role, st.session_state.get("accesso") is True)
-            st.session_state["research_sent"] = guard
-            st.success(result)
-        except ValueError as exc:
-            st.warning(str(exc) if type(exc) is ValueError else "Dati/configurazione non validi.")
-        except Exception as exc:
-            st.error("Invio non riuscito: " + type(exc).__name__)
+        result = publish(client, row, role, st.session_state.get("accesso") is True)
+        stamp = datetime.fromisoformat(row[3])
+        st.success(f"{stamp:%d/%m/%Y · %H:%M} Roma · {row[2]} — {result}")
+    except ValueError as exc:
+        st.warning(str(exc) if type(exc) is ValueError else "Dati/configurazione non validi.")
+    except Exception as exc:
+        st.error("Invio non riuscito: " + type(exc).__name__)
