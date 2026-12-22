@@ -11,12 +11,12 @@ ROME = ZoneInfo("Europe/Rome")
 CUTOFF = time(9, 46)
 AUDIT = "Serafini snapshot ES"
 HEADERS = [
-    "ID snapshot", "Data seduta", "Fascia Roma", "Ora acquisizione dichiarata Roma",
+    "ID snapshot", "Data seduta", "Fascia Roma", "Ora rilevazione da CSV Roma",
     "Ora caricamento app Roma", "Timestamp fonte CBOE Roma", "SHA256 CSV",
     "Net Gamma Serafini SPX 25+25", "Gamma Call", "Gamma Put (negativo)",
     "Numero profili", "Numero strike", "Riferimento ES (SPX + basis)",
     "Basis ES-SPX", "Prezzo futures ES osservato", "Simbolo ES",
-    "Fonte prezzo ES", "Timestamp prezzo ES UTC", "Età prezzo all'acquisizione min",
+    "Fonte prezzo ES", "Timestamp prezzo ES UTC", "Età prezzo alla fotografia CSV min",
 ]
 LOCK = RLock()
 
@@ -24,15 +24,11 @@ def require_admin(role, authenticated):
     if role != "admin" or authenticated is not True:
         raise PermissionError("Funzione riservata all'amministratore.")
 
-def build_row(panel, sha, uploaded, acquired):
-    if uploaded.tzinfo is None or acquired.tzinfo is None:
-        raise ValueError("Orari senza fuso.")
-    uploaded, acquired = uploaded.astimezone(ROME), acquired.astimezone(ROME)
-    day = panel["day"]
-    if acquired.date() != uploaded.date() or acquired.date() != day:
-        raise ValueError("La data di acquisizione non coincide con la seduta operativa.")
-    if acquired > uploaded.replace(second=59, microsecond=999999):
-        raise ValueError("L'acquisizione non può essere successiva al caricamento.")
+def csv_capture(panel, sha, uploaded):
+    """Use exactly the verified CBOE timestamp displayed by the CSV dashboard."""
+    if uploaded.tzinfo is None:
+        raise ValueError("Orario di caricamento senza fuso.")
+    uploaded = uploaded.astimezone(ROME)
     snap = panel["snapshot"]
     prov = snap.get("_import_provenance") or {}
     if (snap.get("symbol") not in ("SPX", "_SPX")
@@ -42,6 +38,17 @@ def build_row(panel, sha, uploaded, acquired):
     stamp = datetime.strptime(snap["timestamp"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
     if stamp > uploaded:
         raise ValueError("Timestamp CBOE futuro.")
+    acquired = stamp.astimezone(ROME)
+    if acquired.date() != panel["day"]:
+        raise ValueError("La fotografia CBOE è di una data diversa dalla seduta operativa.")
+    if uploaded.date() != panel["day"]:
+        raise ValueError("Caricamento non della seduta odierna.")
+    return acquired
+
+def build_row(panel, sha, uploaded):
+    acquired = csv_capture(panel, sha, uploaded)
+    uploaded = uploaded.astimezone(ROME)
+    day = panel["day"]
     core = panel.get("research_core") or {}
     if core.get("profiles") != 2 or core.get("strikes") != 100:
         raise ValueError("Servono entrambi i profili originali 25+25.")
@@ -63,13 +70,13 @@ def build_row(panel, sha, uploaded, acquired):
         price = float(q["price"])
         observed = datetime.fromisoformat(str(q["observed_utc"]).replace("Z", "+00:00"))
         age = (acquired - observed).total_seconds() / 60
-        if observed.tzinfo and isfinite(price) and price > 0 and -5 <= age <= 90:
+        if observed.tzinfo and isfinite(price) and price > 0 and 0 <= age <= 90:
             price_fields = [price, str(q["symbol"]), str(q["source"]),
                             observed.astimezone(timezone.utc).isoformat(), round(age, 2)]
     except (KeyError, TypeError, ValueError, OverflowError):
         pass
     return [key, day.isoformat(), slot, acquired.isoformat(), uploaded.isoformat(),
-            stamp.astimezone(ROME).isoformat(), sha, net, call, -put, 2, 100,
+            acquired.isoformat(), sha, net, call, -put, 2, 100,
             ref_es, float(basis), *price_fields]
 
 class Sheets:
@@ -170,17 +177,21 @@ def render_admin(panel, sha, role):
             st.session_state["research_upload"] = captured
         uploaded = captured[1]
         st.caption("Prezzi futures ES; gamma calcolato su opzioni SPX (formula Serafini originale).")
-        clock = st.time_input("Ora effettiva di download CSV (Roma)",
-                              value=uploaded.time().replace(second=0, microsecond=0),
-                              key="research_clock_"+sha)
-        acquired = datetime.combine(uploaded.date(), clock, tzinfo=ROME)
-        automatic = st.checkbox("Invio automatico al caricamento (orario locale confermato)",
+        try:
+            acquired = csv_capture(panel, sha, uploaded)
+        except (ValueError, KeyError, TypeError) as exc:
+            st.warning(str(exc) if isinstance(exc, ValueError) else "Timestamp CSV non verificabile.")
+            return
+        slot = "PRE 09:46" if acquired.time() < CUTOFF else "POST 09:46"
+        st.markdown(f"**Fotografia CSV CBOE: {acquired:%d/%m/%Y · %H:%M} Roma · {slot}**")
+        st.caption("Orario rilevato automaticamente dal CSV, indipendente dall'ora di caricamento.")
+        automatic = st.checkbox("Invio automatico al caricamento",
                                 value=False, key="research_auto")
         click = st.button("INVIA AL DAILY RESEARCH LAB", key="research_send")
         if not (automatic or click):
             return
         try:
-            row = build_row(panel, sha, uploaded, acquired)
+            row = build_row(panel, sha, uploaded)
             guard = row[0]
             if automatic and not click and st.session_state.get("research_sent") == guard:
                 st.caption("Snapshot già trasmesso in questa sessione.")
