@@ -5,6 +5,7 @@ from threading import RLock
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import re
+import json
 
 ROME = ZoneInfo("Europe/Rome")
 CUTOFF = time(9, 46)
@@ -78,8 +79,10 @@ class Sheets:
         ident = str(config["spreadsheet_id"])
         if not re.fullmatch(r"[A-Za-z0-9_-]+", ident):
             raise ValueError("ID foglio non valido.")
+        raw = config.get("service_account_json")
+        account = json.loads(raw) if raw else dict(config["service_account"])
         credentials = Credentials.from_service_account_info(
-            dict(config["service_account"]),
+            account,
             scopes=["https://www.googleapis.com/auth/spreadsheets"],
         )
         self.http = AuthorizedSession(credentials)
