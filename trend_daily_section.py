@@ -774,5 +774,47 @@ def render(reference_day=None, ticker="ES=F", market_name="SPX / ES",
         "Stessa serie OHLC usata nel Range Daily precedente, senza dati Yahoo."
     )
     if result["same_color"] >= 3:
-        st.warning("Tre o più candele consecutive dello stesso colore: verificare se sono "
-                   "barre estese prima di applicare la regola di cautela di Serafini.")
+        # Keep the original warning and the collapsible explanation in one box.
+        # Native HTML details works inside the outer Streamlit context expander.
+        st.html("""
+<style>
+.serafini-daily-caution {
+    background:rgba(255,227,94,.10); border-radius:.5rem;
+    padding:.8rem 1rem; line-height:1.55;
+}
+.serafini-daily-caution .caution-message,
+.serafini-daily-caution summary {color:#ffe35e;}
+.serafini-daily-caution details {margin-top:.65rem;}
+.serafini-daily-caution summary {cursor:pointer;font-weight:700;font-size:1rem;}
+.serafini-daily-caution .caution-content {margin-top:.8rem;}
+.serafini-daily-caution .caution-content p {margin:0 0 .85rem;}
+.serafini-daily-caution .caution-content p:last-child {margin-bottom:0;}
+.serafini-daily-caution .caution-table {overflow-x:auto;margin:0 0 .85rem;}
+.serafini-daily-caution table {width:100%;border-collapse:collapse;font-size:.95rem;}
+.serafini-daily-caution th,.serafini-daily-caution td {
+    border:1px solid rgba(150,150,150,.32);padding:.5rem .75rem;text-align:left;
+}
+.serafini-daily-caution th {background:rgba(150,150,150,.10);}
+</style>
+<div class="serafini-daily-caution">
+    <div class="caution-message">Tre o più candele consecutive dello stesso colore: verificare se sono barre estese prima di applicare la regola di cautela di Serafini.</div>
+    <details>
+        <summary>Regola delle tre barre Daily estese</summary>
+        <div class="caution-content">
+            <p>Dopo <strong>tre o più candele Daily estese consecutive nella stessa direzione</strong>, soprattutto ribassiste, Serafini invita alla cautela perché il mercato potrebbe entrare in una fase di pausa, compressione o ritracciamento.</p>
+            <div class="caution-table">
+                <table>
+                    <thead><tr><th>Situazione</th><th>Interpretazione</th></tr></thead>
+                    <tbody>
+                        <tr><td>🟢🟢🟢 Candele estese</td><td>Cautela sulla prosecuzione rialzista</td></tr>
+                        <tr><td>🔴🔴🔴 Candele estese</td><td>Cautela sulla prosecuzione ribassista</td></tr>
+                        <tr><td>Tre candele dello stesso colore ma di piccole dimensioni</td><td>Regola non necessariamente applicabile</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>Non è un segnale automatico di inversione.</p>
+            <p>Avevamo inoltre annotato che il passaggio della struttura del VIX da backwardation a contango può favorire un recupero dopo una discesa.</p>
+        </div>
+    </details>
+</div>
+""")
