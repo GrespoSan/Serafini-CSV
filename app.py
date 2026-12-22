@@ -70,6 +70,24 @@ st.markdown("""
     color: #55d5f6 !important;
     font-weight: 700 !important;
 }
+/* Pulsante Research Lab: distinto da MT4, solo nel widget amministratore. */
+.st-key-research_send button:not(:disabled) {
+    background: #18834b !important;
+    border-color: #18834b !important;
+    color: #ffffff !important;
+}
+.st-key-research_send button:not(:disabled) p,
+.st-key-research_send button:not(:disabled) span {
+    color: #ffffff !important;
+}
+.st-key-research_send button:not(:disabled):hover {
+    background: #136c3e !important;
+    border-color: #136c3e !important;
+}
+.st-key-research_send button:focus-visible {
+    outline: 2px solid #65d99b !important;
+    outline-offset: 3px;
+}
 /* Evidenzia in rosso i due controlli Pine, senza modificare altri pulsanti. */
 .st-key-pine_download_control button,
 .st-key-pine_download_control button p,
