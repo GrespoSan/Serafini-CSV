@@ -5,6 +5,7 @@ on:
       - 'app.py'
       - 'gamma_section.py'
       - 'mt4_manual.py'
+      - 'mt4_contract_basis.py'
       - 'tests/test_csv_manual_mt4.py'
       - '.github/workflows/csv-manual-mt4.yml'
   pull_request:
@@ -20,5 +21,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: python -m compileall -q app.py gamma_section.py mt4_manual.py
+      - run: python -m compileall -q app.py gamma_section.py mt4_manual.py mt4_contract_basis.py
       - run: python -m unittest discover -s tests -p test_csv_manual_mt4.py -v

@@ -76,7 +76,7 @@ def rows100(doc,expiry,ref):
         raise ValueError("Nucleo 25+25 non coincidente")
     return sorted(result.items())
 
-def build_feed(doc,ref,basis,basis_info,source,saved,iv_label,now=None):
+def build_feed(doc,ref,basis,basis_info,source,saved,iv_label,now=None, *, contract_basis=None):
     now=now or datetime.now(timezone.utc)
     stamp=datetime.strptime(doc["timestamp"],"%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
     day=stamp.astimezone(NY).date()
@@ -106,6 +106,10 @@ def build_feed(doc,ref,basis,basis_info,source,saved,iv_label,now=None):
           ("published_utc",now.isoformat()),("cboe_timestamp",doc["timestamp"]),
           ("snapshot_source",SOURCE),("snapshot_sha256",sha),
           ("source_timestamp_utc",stamp.isoformat()),("quote_age_mode","CSV_MANUAL")]
+    # New optional metadata; original dashboard basis, rows and GEX unchanged.
+    if contract_basis is not None:
+        from mt4_contract_basis import metadata
+        meta.extend(metadata(contract_basis, target=day, reference_date=basis_day))
     # Same unextended 25+25 core per expiry as the dashboard; never sum the 100-strike display.
     core_profiles=[profile(doc,expiry,float(ref)) for expiry in (day,weekly_expiry(day))]
     if any(len(group["rows"])!=50 or len({r["strike_spx"] for r in group["rows"]})!=50

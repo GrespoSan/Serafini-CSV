@@ -52,6 +52,27 @@ class ManualMT4Tests(unittest.TestCase):
             for row in profile(self.doc,expiry,6000)["rows"]:
                 self.assertAlmostEqual(vals[row["strike_spx"]],row["net_gamma"])
 
+    def test_exact_basis_metadata_preserves_original_gamma_rows_and_basis(self):
+        from mt4_contract_basis import SOURCE as BASIS_SOURCE, MODE
+        exact = {"contract":"ESZ26","target_date":date(2026,11,23),
+                 "reference_date":date(2026,11,20),"basis":42.25,
+                 "bar_count":26,"expected_bar_count":26,"source":BASIS_SOURCE,"mode":MODE}
+        def with_exact(info):
+            return build_feed(self.doc,6000,16,self.basis,None,None,"",self.now,contract_basis=info)
+        bare=list(csv.reader(io.StringIO(self.build().decode())))
+        updated=list(csv.reader(io.StringIO(with_exact(exact).decode())))
+        meta=dict(r for r in updated if len(r)==2)
+        self.assertEqual(meta["basis_contract"],"ESZ26")
+        self.assertEqual(meta["basis_contract_es_spx"],"42.250000")
+        self.assertEqual(meta["basis_contract_date"],"2026-11-20")
+        self.assertEqual(meta["basis_es_spx"],"16.000000")
+        self.assertEqual([r for r in bare if len(r)==5],[r for r in updated if len(r)==5])
+        for bad in ({"contract":"ESH27"},{"target_date":date(2026,11,24)},
+                    {"reference_date":date(2026,11,19)},{"basis":float("nan")},
+                    {"bar_count":19},{"mode":"CONTINUOUS"},{"source":"UNKNOWN"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                with_exact({**exact, **bad})
+
     def test_same_csv_gex_only(self):
         source={"sha256":self.sha,"symbol":"SPX","oi_mode":"csv"}
         report={"sha256":self.sha,"symbol":"SPX","source":SOURCE,"quality_certified":False,
@@ -108,6 +129,41 @@ class ManualMT4Tests(unittest.TestCase):
             target._download_uncached.return_value=b"wrong"
             with self.assertRaises(RuntimeError):
                 publish(target,payload,"admin")
+
+    def test_exact_basis_rollover_and_fail_closed(self):
+        import pandas as pd
+        from mt4_contract_basis import fetch_contract_basis
+        # The target is rollover Monday. Prior session is Friday, but the
+        # requested ES MUST already be March H27 (not December Z26).
+        ref=date(2026,12,11)
+        index=pd.date_range("2026-12-11 09:30",periods=26,freq="15min",tz="America/New_York")
+        spx=pd.Series([6000.+i for i in range(26)],index=index)
+        rows=[{"ticker":"ESH7","window_start":t.value,
+               "open":x+35.5,"high":x+36.,"low":x+35.,"close":x+35.5}
+              for t,x in spx.items()]
+        doc={"timestamp":"2026-12-14 08:47:00"}
+        info={"reference_date":ref} # actual app cache does not include bars
+        def get_result(items, **extra):
+            obj=Mock()
+            obj.json.return_value={"status":"OK","results":items,**extra}
+            return Mock(return_value=obj)
+        getter=get_result(rows)
+        fetch_spx=Mock(return_value=spx)
+        result=fetch_contract_basis(doc,info,api_key="test-key",get=getter,fetch_spx=fetch_spx)
+        self.assertEqual(result["contract"],"ESH27")
+        self.assertAlmostEqual(result["basis"],35.5)
+        self.assertEqual(result["bar_count"],26)
+        self.assertTrue(getter.call_args.args[0].endswith("/ESH7"))
+        self.assertEqual(getter.call_args.kwargs["params"]["resolution"],"15min")
+        fetch_spx.assert_called_once_with(ref)
+        for items,extra in ((rows[:19],{}),
+                            ([{**rows[0],"ticker":"ESZ6"}]+rows[1:],{}),
+                            (rows,{"next_url":"next"})):
+            with self.assertRaises(ValueError):
+                fetch_contract_basis(doc,info,api_key="test-key",
+                                     get=get_result(items,**extra),fetch_spx=fetch_spx)
+        with self.assertRaises(ValueError):
+            fetch_contract_basis(doc,info,api_key="",get=getter,fetch_spx=fetch_spx)
 
     def test_negative_metrics_style(self):
         for path in ("gamma_section.py","mercati/v2_gamma_summary.py"):
