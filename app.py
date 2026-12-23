@@ -239,17 +239,35 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                     if mt4_clicked:
                         try:
                             from mt4_manual import build_feed, publish, ManualStore
+                            from mt4_contract_basis import fetch_contract_basis
+                            contract_basis = None
+                            try:
+                                contract_basis = fetch_contract_basis(
+                                    asia_panel["snapshot"], asia_panel["basis_info"],
+                                    api_key=st.secrets.get("MASSIVE_API_KEY"),
+                                )
+                            except Exception as basis_exc:
+                                # Keep the existing manual publication usable by v3.71.
+                                # v3.72 never assumes the continuous basis is the exact contract.
+                                st.warning("Basis contratto MT4 N/D: pubblicazione legacy, "
+                                           "richiede un basis verificato (o fallback Edge abilitato). "
+                                           + (str(basis_exc)[:180] if isinstance(basis_exc, ValueError) else type(basis_exc).__name__))
                             payload = build_feed(
                                 asia_panel["snapshot"], asia_panel["reference_spx"],
                                 asia_panel["es_spx_basis"], asia_panel["basis_info"],
                                 st.session_state.get("csv_gex_current_source"),
                                 st.session_state.get("csv_gex_last_report"),
                                 st.session_state.get("csv_gex_iv_units", ""),
+                                contract_basis=contract_basis,
                             )
                             target = ManualStore(st.secrets.get("SUPABASE_URL"),
                                                  st.secrets.get("SUPABASE_SERVICE_ROLE_KEY"))
                             publish(target, payload, role)
                             st.success("CSV manuale pubblicato e verificato nel feed privato MT4.")
+                            if contract_basis is not None:
+                                st.caption(f"Basis MT4 autonomo {contract_basis['contract']}: "
+                                           f"{contract_basis['basis']:+.2f} pt · seduta {contract_basis['reference_date']} "
+                                           f"· {contract_basis['bar_count']}/{contract_basis['expected_bar_count']} barre 15m allineate.")
                             if b"gex_model," not in payload:
                                 st.warning("NET GAMMA inviato; GEX N/D: fotografia o modello non validi per GEX.")
                         except Exception as exc:
