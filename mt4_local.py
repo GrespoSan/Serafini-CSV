@@ -93,7 +93,7 @@ function paint(){
   v.download.disabled=S.busy || !!S.pending;
   v.cancel.hidden=!S.pending || S.busy;
   v.folder.textContent=!supported()
-    ? "Il pulsante principale usa il download del browser. Imposta MQL4/Files nel profilo dedicato."
+    ? "Invio principale: assistente locale automatico dalla normale cartella Download."
     : S.handle
       ? "Cartella selezionata: Files (deve essere quella aperta da MT4 → File → Apri cartella dati → MQL4 → Files)."
       : S.restoring ? "Verifica autorizzazione cartella…" : "Alternativa per v3.73 FileLocale: seleziona MQL4 → Files di MT4.";
@@ -181,7 +181,7 @@ async function accept(data){
         ? "Serafini_MT4_"+r.sha256+"_"+p.nonce+".csv" : NAME;
       S.url=URL.createObjectURL(new Blob([bytes],{type:"text/csv;charset=utf-8"}));
       if(p.kind==="auto"){
-        status("CSV verificato. Download avviato; MT4 v3.74 lo leggerà da MQL4/Files"+detail+
+        status("CSV verificato. Invio avviato: l’assistente locale trasferirà il file a MT4"+detail+
           ". Se il browser lo blocca, usa il link di ripetizione.","ok");
         S.view.link.click();
       }else{
