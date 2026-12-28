@@ -11,6 +11,7 @@ globalThis.setTimeout=(fn,ms,...a)=>{
   return t;
 };
 const pause=ms=>new Promise(r=>nativeTimeout(r,ms));
+let clicks=0;
 let count=0, stored=null, access="granted", requestedName=null, chosenName="Files";
 const file={
   async createWritable(){
@@ -29,8 +30,8 @@ globalThis.window={isSecureContext:true,showDirectoryPicker:async()=>handle};
 window.top=window.self=window;
 const {default:render}=await import(pathToFileURL(resolve("mt4_local_component.mjs")));
 const nodes={};
-for(const name of ["configure","send","download","cancel","folder","status","download-link"])
-  nodes[name]={dataset:{},removeAttribute(k){delete this[k];}};
+for(const name of ["auto","configure","send","download","cancel","folder","status","download-link"])
+  nodes[name]={dataset:{},removeAttribute(k){delete this[k];},click(){clicks++;}};
 const parentElement={querySelector:id=>nodes[id.slice(1)]};
 const requests=[];
 const trigger=(name,value)=>{assert.equal(name,"request");requests.push(JSON.parse(value));};
@@ -79,4 +80,15 @@ mount("b",resp(manual));await wait(()=>!nodes["download-link"].hidden);
 assert.equal(count,1);assert.equal(nodes["download-link"].href.startsWith("blob:"),true);
 assert.equal(manual.kind,"download");
 assert.equal(nodes.status.dataset.kind,"ok");
+// Brave-like browser: direct filesystem API absent, auto still works.
+window.showDirectoryPicker=undefined;
+mount("c");
+assert.equal(nodes.auto.disabled,false);
+await nodes.auto.onclick();const auto=requests.at(-1);
+assert.equal(auto.kind,"auto");
+mount("c",resp(auto));await wait(()=>clicks===1);
+assert.match(nodes["download-link"].download,/^Serafini_MT4_[a-f0-9]{64}_[a-f0-9]{32}\.csv$/);
+assert.equal(nodes["download-link"].download,"Serafini_MT4_"+resp(auto).sha256+"_"+auto.nonce+".csv");
+mount("c",resp(auto));await pause(10);assert.equal(clicks,1);
+assert.equal(count,1);
 console.log("PASS: folder restriction, permission, fixed filename, exact bytes, readback, duplicate, cancel, stale scope, SHA failure, manual fallback.");

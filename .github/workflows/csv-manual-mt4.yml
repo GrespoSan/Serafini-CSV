@@ -7,6 +7,7 @@ on:
       - 'mt4_manual.py'
       - 'mt4_contract_basis.py'
       - 'mt4_local.py'
+      - 'windows/**'
       - 'tests/test_mt4_local.py'
       - 'tests/test_mt4_local_browser.mjs'
       - 'tests/test_csv_manual_mt4.py'
@@ -33,3 +34,4 @@ jobs:
       - run: python -c "from mt4_local import JS; from pathlib import Path; Path('mt4_local_component.mjs').write_text(JS)"
       - run: node --check mt4_local_component.mjs
       - run: node tests/test_mt4_local_browser.mjs
+      - run: python -m unittest discover -s windows -p 'test_assistente.py' -v
