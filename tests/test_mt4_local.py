@@ -49,6 +49,21 @@ class LocalMT4Tests(unittest.TestCase):
         result=build_response(self.req,"admin",lambda:(self.payload,None))
         self.assertIn("N/D",result["detail"])
         self.assertEqual(FILENAME,"Serafini_Manual100.csv")
+        auto={**self.req,"kind":"auto"}
+        self.assertEqual(parse_request(json.dumps(auto),auto["scope"]),auto)
+        self.assertIn("error",build_response(auto,"admin",lambda:(self.payload,None)))
+        self.assertEqual(base64.b64decode(build_response(auto,"admin",lambda:(self.payload,{"contract":"ESZ26"}))["b64"]),self.payload)
+
+    def test_assistente_reads_actual_feed(self):
+        import sys
+        sys.path.insert(0,str(Path("windows").resolve()))
+        try:
+            from serafini_assistente import parse_csv
+            stamp,pub=parse_csv(self.payload)
+            self.assertEqual(pub,self.original.now)
+            self.assertLess(stamp,pub)
+        finally:
+            sys.path.pop(0)
 
     def test_existing_cloud_and_local_roles(self):
         s=Path("app.py").read_text()
