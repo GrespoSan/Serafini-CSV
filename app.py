@@ -116,7 +116,7 @@ st.markdown("""
 
 
 
-def prepare_mt4_payload(asia_panel):
+def prepare_mt4_payload(asia_panel, *, require_contract=False):
     from mt4_manual import build_feed
     from mt4_contract_basis import fetch_contract_basis
     contract_basis = None
@@ -126,6 +126,9 @@ def prepare_mt4_payload(asia_panel):
             api_key=st.secrets.get("MASSIVE_API_KEY"),
         )
     except Exception as basis_exc:
+        if require_contract:
+            detail = str(basis_exc)[:180] if isinstance(basis_exc, ValueError) else type(basis_exc).__name__
+            raise ValueError("Differenziale del contratto ES non verificato: invio annullato. " + detail) from None
         # Keep the existing manual publication usable by v3.71.
         # v3.72 never assumes the continuous basis is the exact contract.
         st.warning("Basis contratto MT4 N/D: pubblicazione legacy, "
@@ -250,20 +253,10 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                 st.session_state[f"serafini_selected_snapshot_{week}"] = store.filename
                 asia_panel = render(store, week, snaps, [], show_heading=False, selector_external=True)
                 if role == "admin" and asia_panel:
-                    try:
-                        from mt4_local import render_local
-                        export_context = "|".join((csv_sha256,
-                            str(st.session_state.get("csv_gex_oi_source", "")),
-                            str(st.session_state.get("csv_gex_iv_units", ""))))
-                        st.caption("INVIA A MT4: scarica il CSV direttamente in MQL4/Files "
-                                   "con il profilo browser dedicato. MT4 v3.74: DownloadDiretto.")
-                        render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
-                    except Exception as local_exc:
-                        st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
                     action_bar = st.container(horizontal=True, gap="small")
                     mt4_clicked = action_bar.button(
-                        "INVIO CLOUD (Supabase)", key="csv_mt4_send",
-                        help="Alternativa cloud, richiede TrasportoFeed = CloudSupabase.",
+                        "INVIA A MT4", key="csv_mt4_send", type="primary",
+                        help="Invio automatico tramite il feed privato Supabase. Non richiede il bridge Edge.",
                     )
                     try:
                         from daily_research_export import render_admin
@@ -272,12 +265,12 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                         st.warning("Daily Research Lab non disponibile: " + type(research_exc).__name__)
                     if mt4_clicked:
                         try:
-                            from mt4_manual import publish, ManualStore
-                            payload, contract_basis = prepare_mt4_payload(asia_panel)
+                            from mt4_manual import publish, ManualStore, MT4PublishError
+                            payload, contract_basis = prepare_mt4_payload(asia_panel, require_contract=True)
                             target = ManualStore(st.secrets.get("SUPABASE_URL"),
                                                  st.secrets.get("SUPABASE_SERVICE_ROLE_KEY"))
                             publish(target, payload, role)
-                            st.success("CSV manuale pubblicato e verificato nel feed privato MT4.")
+                            st.success("CSV pubblicato e verificato su Supabase. MT4 lo aggiornerà al prossimo controllo.")
                             if contract_basis is not None:
                                 st.caption(f"Basis MT4 autonomo {contract_basis['contract']}: "
                                            f"{contract_basis['basis']:+.2f} pt · seduta {contract_basis['reference_date']} "
@@ -286,7 +279,17 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                                 st.warning("NET GAMMA inviato; GEX N/D: fotografia o modello non validi per GEX.")
                         except Exception as exc:
                             st.error("Invio MT4 non riuscito: " +
-                                     (str(exc) if isinstance(exc, ValueError) else type(exc).__name__))
+                                     (str(exc) if isinstance(exc, (ValueError, MT4PublishError)) else type(exc).__name__))
+                    with st.expander("Invio locale (solo riserva)", expanded=False):
+                        try:
+                            from mt4_local import render_local
+                            export_context = "|".join((csv_sha256,
+                                str(st.session_state.get("csv_gex_oi_source", "")),
+                                str(st.session_state.get("csv_gex_iv_units", ""))))
+                            st.caption("Solo in caso di indisponibilità del cloud. Se usi DownloadDiretto, salva il file in MQL4/Files.")
+                            render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
+                        except Exception as local_exc:
+                            st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
             else:
                 photo_day = render_market(upload, symbol, equity)
         except (InvalidLocalSnapshot, InvalidCboeCSV, ValueError) as exc:

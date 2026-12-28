@@ -3,6 +3,10 @@ import csv
 import hmac
 import io
 import math
+import socket
+import ssl
+import time
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone, date
 from zoneinfo import ZoneInfo
 from urllib.parse import quote
@@ -170,6 +174,28 @@ def published_gex_summary(payload):
     return f"GEX 0DTE inviato a MT4: {value:+.2f} mld USD / 1% · Regime {regime} · {meta['download_clock_rome']} Roma".replace(".", ",")
 
 
+class MT4PublishError(RuntimeError):
+    """Safe, actionable diagnostics without credentials or raw response content."""
+
+
+def _network_detail(exc):
+    if isinstance(exc, HTTPError):
+        code=exc.code
+        if code in (401,403):
+            return f"HTTP {code}: verifica i Secrets Supabase"
+        if code==429:
+            return "HTTP 429: limite richieste, riprova fra poco"
+        return f"HTTP {code}"
+    reason=exc.reason if isinstance(exc, URLError) else exc
+    if isinstance(reason, ssl.SSLError):
+        return "connessione HTTPS/TLS non riuscita"
+    if isinstance(reason, socket.gaierror):
+        return "risoluzione DNS non riuscita"
+    if isinstance(reason, TimeoutError):
+        return "tempo di attesa esaurito"
+    return "connessione di rete non riuscita ("+type(reason).__name__+")"
+
+
 def publish(store,payload,role):
     if role!="admin": raise PermissionError("Solo amministratore")
     # A separate mutable object, not the immutable archive or automatic MT4 feed.
@@ -177,7 +203,33 @@ def publish(store,payload,role):
     req=Request(endpoint,data=payload,method="POST",headers={
         "apikey":store.key,"Authorization":"Bearer "+store.key,
         "Content-Type":"text/csv","x-upsert":"true","Cache-Control":"no-store"})
-    with urlopen(req,timeout=25) as response:
-        if not 200<=response.status<300: raise RuntimeError("Pubblicazione non riuscita")
-    if store._download_uncached(PATH)!=payload:
-        raise RuntimeError("Verifica del feed pubblicato non riuscita")
+    # Never blindly repeat the write after an ambiguous response. A concurrent
+    # publication might have advanced the feed. Recover only by exact readback.
+    upload_error=None
+    try:
+        with urlopen(req,timeout=25) as response:
+            if not 200<=response.status<300:
+                raise HTTPError(endpoint,response.status,"",{},None)
+    except HTTPError as exc:
+        if exc.code<500 and exc.code!=408:
+            raise MT4PublishError("Pubblicazione Supabase: "+_network_detail(exc)+".") from None
+        upload_error=_network_detail(exc)
+    except (URLError, TimeoutError, OSError) as exc:
+        upload_error=_network_detail(exc)
+    last="CSV non coincidente"
+    for attempt in range(2):
+        try:
+            if store._download_uncached(PATH)==payload:
+                return
+            last="CSV non coincidente (possibile invio piu recente)"
+        except HTTPError as exc:
+            last=_network_detail(exc)
+            if exc.code in (401,403,429):
+                break
+        except (URLError, TimeoutError, OSError) as exc:
+            last=_network_detail(exc)
+        if attempt==0:
+            time.sleep(0.75)
+    prefix=("Pubblicazione non confermata ("+upload_error+"); " if upload_error
+            else "Pubblicazione ricevuta, verifica non riuscita; ")
+    raise MT4PublishError(prefix+"lettura feed Supabase: "+last+". Riprova solo dopo aver verificato il CSV.") from None
