@@ -130,6 +130,39 @@ class ManualMT4Tests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 publish(target,payload,"admin")
 
+    def test_upload_timeout_recovers_only_on_exact_readback(self):
+        from unittest.mock import patch
+        from urllib.error import URLError
+        from mt4_manual import MT4PublishError
+        target=Mock(url="https://rnpnibdxuqlmuqmcixsd.supabase.co",bucket="spx-snapshots",key="private")
+        payload=self.build()
+        target._download_uncached.return_value=payload
+        with patch("mt4_manual.urlopen",side_effect=URLError(TimeoutError())) as call, patch("mt4_manual.time.sleep"):
+            publish(target,payload,"admin")
+            self.assertEqual(call.call_count,1)
+            target._download_uncached.return_value=b"other"
+            with self.assertRaisesRegex(MT4PublishError,"Pubblicazione non confermata"):
+                publish(target,payload,"admin")
+            self.assertEqual(call.call_count,2)
+
+    def test_auth_failure_and_readback_retry(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError, URLError
+        from mt4_manual import MT4PublishError
+        target=Mock(url="https://rnpnibdxuqlmuqmcixsd.supabase.co",bucket="spx-snapshots",key="private")
+        payload=self.build()
+        with patch("mt4_manual.urlopen",side_effect=HTTPError(target.url,403,"private",{},None)):
+            with self.assertRaisesRegex(MT4PublishError,"HTTP 403") as exc:
+                publish(target,payload,"admin")
+            self.assertNotIn("private",str(exc.exception))
+            target._download_uncached.assert_not_called()
+        target._download_uncached.side_effect=[URLError(TimeoutError()),payload]
+        with patch("mt4_manual.urlopen") as call, patch("mt4_manual.time.sleep"):
+            call.return_value.__enter__.return_value.status=200
+            publish(target,payload,"admin")
+            self.assertEqual(call.call_count,1)
+            self.assertEqual(target._download_uncached.call_count,2)
+
     def test_exact_basis_rollover_and_fail_closed(self):
         import pandas as pd
         from mt4_contract_basis import fetch_contract_basis
