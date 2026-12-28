@@ -255,21 +255,21 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                         export_context = "|".join((csv_sha256,
                             str(st.session_state.get("csv_gex_oi_source", "")),
                             str(st.session_state.get("csv_gex_iv_units", ""))))
-                        st.caption("INVIA A MT4: scarica il CSV direttamente in MQL4/Files "
-                                   "con il profilo browser dedicato. MT4 v3.74: DownloadDiretto.")
+                        st.caption("Invio locale automatico · Assistente Serafini v1.1 e MT4 v3.74.")
                         render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
                     except Exception as local_exc:
                         st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
                     action_bar = st.container(horizontal=True, gap="small")
-                    mt4_clicked = action_bar.button(
-                        "INVIO CLOUD (Supabase)", key="csv_mt4_send",
-                        help="Alternativa cloud, richiede TrasportoFeed = CloudSupabase.",
-                    )
                     try:
                         from daily_research_export import render_admin
                         render_admin(asia_panel, csv_sha256, role, action_bar)
                     except Exception as research_exc:
                         st.warning("Daily Research Lab non disponibile: " + type(research_exc).__name__)
+                    with st.expander("Invio cloud (solo riserva)", expanded=False):
+                        mt4_clicked = st.button(
+                            "INVIO CLOUD (Supabase)", key="csv_mt4_send",
+                            help="Alternativa cloud, richiede TrasportoFeed = CloudSupabase.",
+                        )
                     if mt4_clicked:
                         try:
                             from mt4_manual import publish, ManualStore
