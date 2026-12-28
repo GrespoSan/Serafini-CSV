@@ -1,4 +1,4 @@
-"""One-way local-only CSV inbox for MT4. Python 3.8+, stdlib only."""
+"""Serafini local inbox v1.1. No network connections, Python standard library only."""
 import csv
 import hashlib
 import io
@@ -14,8 +14,7 @@ import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 
-FILENAME = "Serafini_Manual100.csv"
-PATTERN = re.compile(r"Serafini_MT4_([a-f0-9]{64})_([a-f0-9]{32})\.csv\Z")
+PATTERN = re.compile(r"Serafini_MT4_([a-f0-9]{64})_([a-f0-9]{32})(?: \([1-9][0-9]*\))?\.csv\Z")
 MAX_BYTES = 512 * 1024
 MAX_AGE = timedelta(minutes=30)
 CLOCK_TOLERANCE = timedelta(minutes=2)
@@ -98,31 +97,26 @@ def write_atomic(target,data):
             try: tmp.unlink()
             except OSError: pass
 
-def transfer(source, target, archive, now=None):
-    """Only update the single exact destination; preserve old snapshots on rejection."""
+def transfer(source, folder, archive, now=None):
+    """Write only a verified exact-name file to MT4; never overwrite another snapshot."""
     now=now or datetime.now(timezone.utc)
     data,key=verify_input(source,now)
+    # Remove browser duplicate suffix. Content hash and nonce remain unchanged.
+    m=PATTERN.fullmatch(source.name)
+    target=folder/("Serafini_MT4_"+m.group(1)+"_"+m.group(2)+".csv")
     if target.is_symlink():
         raise Rejected("Destinazione simbolica non autorizzata")
     if target.exists():
-        with target.open("rb") as f:
-            previous=f.read(MAX_BYTES+1)
-        if previous==data:
-            action="Gia presente"
-        else:
-            try:
-                current=parse_csv(previous)
-            except Rejected:
-                current=None
-            if current is not None and key<=current:
-                # A stale valid transfer must never replace a newer snapshot.
-                action="Ignorato: fotografia non piu recente"
-            else:
-                write_atomic(target,data); action="TRASFERITO"
+        if target.stat().st_size != len(data) or target.read_bytes()!=data:
+            raise Rejected("File MT4 omonimo diverso; nessuna sovrascrittura")
+        action="Gia presente"
     else:
-        write_atomic(target,data); action="TRASFERITO"
+        write_atomic(target,data)
+        action="TRASFERITO"
+    # Preserve the source in a private local archive, but only if still identical.
+    if source.is_symlink() or source.stat().st_size!=len(data) or source.read_bytes()!=data:
+        raise Rejected("File sorgente cambiato durante il trasferimento")
     archive.mkdir(parents=True,exist_ok=True)
-    # Archive only our exact verified download; never touch other browser downloads.
     dest=archive/source.name
     if not dest.exists():
         try:
@@ -132,7 +126,7 @@ def transfer(source, target, archive, now=None):
             if exc.errno!=errno.EXDEV and getattr(exc,"winerror",None)!=17:
                 raise
             _copy_archive(source,dest,data)
-    elif dest.read_bytes()==data:
+    elif not dest.is_symlink() and dest.stat().st_size==len(data) and dest.read_bytes()==data:
         source.unlink()
     else:
         raise OSError("Archivio omonimo diverso; file originale conservato")
@@ -144,20 +138,21 @@ def _copy_archive(source,dest,data):
     if source.read_bytes()==data:
         source.unlink()
 
-def scan(inbox,target,archive,reported):
+def scan(inbox,folder,archive,reported):
     for source in sorted(inbox.glob("Serafini_MT4_*.csv")):
         if not PATTERN.fullmatch(source.name):
             continue
+        sig=None
         try:
             sig=(source.stat().st_size,source.stat().st_mtime_ns)
             if reported.get(source.name)==sig:
                 continue
-            action=transfer(source,target,archive)
+            action=transfer(source,folder,archive)
             logging.info("%s: %s",action,source.name)
             reported.pop(source.name,None)
         except Rejected as exc:
             logging.warning("Ignorato %s: %s",source.name,exc)
-            reported[source.name]=sig
+            if sig is not None: reported[source.name]=sig
         except OSError as exc:
             # Browser or MT4 may still hold the file. Retry on the next poll.
             logging.warning("Riprovo %s: %s",source.name,type(exc).__name__)
@@ -171,7 +166,6 @@ def main():
     folder=Path(config["mt4_files"])
     if folder.name.lower()!="files" or folder.parent.name.lower()!="mql4" or not folder.is_dir() or not inbox.is_dir():
         logging.error("Cartella non valida. Eseguire di nuovo INSTALLA."); return
-    target=folder/FILENAME
     if inbox.resolve()==folder.resolve():
         logging.error("Cartella download e MT4 devono essere separate.");return
     # Prevent multiple watchers after another installation or Windows logon.
@@ -182,11 +176,11 @@ def main():
         lock.seek(0)
         try: msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
         except OSError: return
-        logging.info("Assistente attivo. Cartella MT4: %s",folder)
+        logging.info("Assistente v1.1 attivo. Cartella MT4: %s",folder)
         reported={}
         while True:
             try:
-                scan(inbox,target,home/"ricevuti",reported)
+                scan(inbox,folder,home/"ricevuti",reported)
             except Exception:
                 logging.exception("Controllo cartella fallito; riprovo.")
             time.sleep(2)
