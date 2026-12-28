@@ -93,10 +93,10 @@ function paint(){
   v.download.disabled=S.busy || !!S.pending;
   v.cancel.hidden=!S.pending || S.busy;
   v.folder.textContent=!supported()
-    ? "Invio automatico tramite assistente Windows. Nessun accesso diretto alla cartella richiesto."
+    ? "Il pulsante principale usa il download del browser. Imposta MQL4/Files nel profilo dedicato."
     : S.handle
       ? "Cartella selezionata: Files (deve essere quella aperta da MT4 → File → Apri cartella dati → MQL4 → Files)."
-      : S.restoring ? "Verifica autorizzazione cartella…" : "Solo per invio diretto facoltativo: seleziona MQL4 → Files di MT4.";
+      : S.restoring ? "Verifica autorizzazione cartella…" : "Alternativa per v3.73 FileLocale: seleziona MQL4 → Files di MT4.";
   v.status.textContent=S.message;v.status.dataset.kind=S.kind;
   v.link.hidden=!S.url;
   if(S.url) {v.link.href=S.url;v.link.download=S.filename;v.link.textContent=S.filename===NAME ? "Scarica "+NAME : "Ripeti download (se bloccato)";} else v.link.removeAttribute("href");
@@ -132,7 +132,7 @@ async function configure(){
     S.handle=handle;S.loaded=true;
     try{
       await dbOperation("readwrite",s=>s.put(handle,"folder"));
-      status("Cartella autorizzata. Ora puoi premere INVIA A MT4 LOCALE.","ok");
+      status("Cartella autorizzata. Ora puoi premere Invio diretto (v3.73 FileLocale).","ok");
     }catch(e){
       status("Cartella autorizzata per questa pagina. Il browser non ha conservato il permesso.","ok");
     }
@@ -181,11 +181,11 @@ async function accept(data){
         ? "Serafini_MT4_"+r.sha256+"_"+p.nonce+".csv" : NAME;
       S.url=URL.createObjectURL(new Blob([bytes],{type:"text/csv;charset=utf-8"}));
       if(p.kind==="auto"){
-        status("CSV verificato. Download avviato; l'assistente Windows lo trasferisce a MT4"+detail+
+        status("CSV verificato. Download avviato; MT4 v3.74 lo leggerà da MQL4/Files"+detail+
           ". Se il browser lo blocca, usa il link di ripetizione.","ok");
         S.view.link.click();
       }else{
-        status("CSV verificato. Premi Scarica e salvalo in MQL4 → Files"+detail,"ok");
+        status("CSV legacy: premi Scarica e salvalo in MQL4 → Files (modalità FileLocale)"+detail,"ok");
       }
       return;
     }
