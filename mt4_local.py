@@ -15,12 +15,17 @@ _COMPONENT = None
 HTML = """
 <div class="local-transfer">
   <div class="actions">
-    <button id="configure" type="button">Configura cartella MT4</button>
-    <button id="send" class="primary" type="button" disabled>INVIA A MT4 LOCALE</button>
-    <button id="download" type="button">Prepara download CSV</button>
+    <button id="auto" class="primary" type="button">INVIA A MT4</button>
     <button id="cancel" type="button" hidden>Annulla invio</button>
   </div>
-  <div id="folder" class="muted">Seleziona la cartella MQL4 → Files.</div>
+  <details class="alternatives"><summary>Modalità alternative</summary>
+    <div class="actions">
+      <button id="configure" type="button">Configura cartella MT4</button>
+      <button id="send" type="button" disabled>Invio diretto</button>
+      <button id="download" type="button">Download manuale</button>
+    </div>
+    <div id="folder" class="muted">Seleziona la cartella MQL4 → Files.</div>
+  </details>
   <div id="status" role="status" aria-live="polite"></div>
   <a id="download-link" download="Serafini_Manual100.csv" hidden>Scarica Serafini_Manual100.csv</a>
 </div>
@@ -34,6 +39,7 @@ button { border:1px solid var(--st-border-color, #8888); border-radius:.45rem;
 button.primary { background:#18834b; border-color:#18834b; color:white; font-weight:600; }
 button:disabled { opacity:.5; cursor:not-allowed; }
 button[hidden],a[hidden] {display:none!important;}
+.alternatives {margin:.3rem 0;} .alternatives summary {cursor:pointer;font-size:.82rem;opacity:.85;} .alternatives .actions {margin-top:.35rem;}
 .muted { opacity:.8; font-size:.82rem; margin:.4rem 0; }
 #status { white-space:pre-wrap; overflow-wrap:anywhere; }
 #status[data-kind="ok"] {color:#25955e;} #status[data-kind="error"] {color:#ea6666;}
@@ -48,10 +54,10 @@ const MAX = 512 * 1024;
 const TTL = 180000;
 // Page memory only. Reload/logout cannot replay a write from a saved response.
 // The selected folder handle alone is optionally retained via IndexedDB.
-const stateKey = Symbol.for("serafini.mt4.local.v1.page");
+const stateKey = Symbol.for("serafini.mt4.local.v2.page");
 const S = window[stateKey] || (window[stateKey] = {
   handle:null, restoring:false, loaded:false, pending:null, scope:null,
-  busy:false, message:"", kind:"", url:null, view:null
+  busy:false, message:"", kind:"", url:null, filename:null, view:null
 });
 const supported = () => window.isSecureContext && window.top === window.self &&
   typeof window.showDirectoryPicker === "function" && !!globalThis.crypto?.subtle;
@@ -77,22 +83,23 @@ function dbOperation(mode, fn) {
 }
 function clearDownload() {
   if(S.url) URL.revokeObjectURL(S.url);
-  S.url=null;
+  S.url=null;S.filename=null;
 }
 function paint(){
   const v=S.view;if(!v)return;
+  v.auto.disabled=S.busy || !!S.pending;
   v.configure.disabled=!supported() || S.busy || !!S.pending;
   v.send.disabled=!supported() || !S.handle || S.busy || !!S.pending;
   v.download.disabled=S.busy || !!S.pending;
   v.cancel.hidden=!S.pending || S.busy;
   v.folder.textContent=!supported()
-    ? "Invio diretto non disponibile in questo browser/contesto. Usa il download manuale."
+    ? "Invio automatico tramite assistente Windows. Nessun accesso diretto alla cartella richiesto."
     : S.handle
       ? "Cartella selezionata: Files (deve essere quella aperta da MT4 → File → Apri cartella dati → MQL4 → Files)."
-      : S.restoring ? "Verifica autorizzazione cartella…" : "Seleziona MQL4 → Files di MT4.";
+      : S.restoring ? "Verifica autorizzazione cartella…" : "Solo per invio diretto facoltativo: seleziona MQL4 → Files di MT4.";
   v.status.textContent=S.message;v.status.dataset.kind=S.kind;
   v.link.hidden=!S.url;
-  if(S.url) v.link.href=S.url; else v.link.removeAttribute("href");
+  if(S.url) {v.link.href=S.url;v.link.download=S.filename;v.link.textContent=S.filename===NAME ? "Scarica "+NAME : "Ripeti download (se bloccato)";} else v.link.removeAttribute("href");
 }
 function status(message,kind=""){S.message=message;S.kind=kind;paint();}
 function invalidateScope(scope){
@@ -169,9 +176,18 @@ async function accept(data){
     if(await digest(bytes)!==r.sha256)throw new Error("SHA256 del CSV non coincidente");
     if(S.scope!==p.scope)throw new Error("Fotografia cambiata: nessun file pubblicato");
     const detail=r.detail ? " — "+r.detail : "";
-    if(p.kind==="download"){
+    if(p.kind==="download" || p.kind==="auto"){
+      S.filename=p.kind==="auto"
+        ? "Serafini_MT4_"+r.sha256+"_"+p.nonce+".csv" : NAME;
       S.url=URL.createObjectURL(new Blob([bytes],{type:"text/csv;charset=utf-8"}));
-      status("CSV verificato. Premi Scarica e salvalo in MQL4 → Files"+detail,"ok");return;
+      if(p.kind==="auto"){
+        status("CSV verificato. Download avviato; l'assistente Windows lo trasferisce a MT4"+detail+
+          ". Se il browser lo blocca, usa il link di ripetizione.","ok");
+        S.view.link.click();
+      }else{
+        status("CSV verificato. Premi Scarica e salvalo in MQL4 → Files"+detail,"ok");
+      }
+      return;
     }
     if(!p.handle || p.handle.name.toLowerCase()!=="files" ||
        await p.handle.queryPermission({mode:"readwrite"})!=="granted")
@@ -197,8 +213,9 @@ export default function render({parentElement,data,setTriggerValue}){
   if(!data || typeof data.scope!=="string")return;
   invalidateScope(data.scope);
   const q=id=>parentElement.querySelector("#"+id);
-  S.view={configure:q("configure"),send:q("send"),download:q("download"),
+  S.view={auto:q("auto"),configure:q("configure"),send:q("send"),download:q("download"),
     cancel:q("cancel"),folder:q("folder"),status:q("status"),link:q("download-link")};
+  S.view.auto.onclick=()=>requestWrite("auto",data,setTriggerValue);
   S.view.configure.onclick=configure;
   S.view.send.onclick=()=>requestWrite("direct",data,setTriggerValue);
   S.view.download.onclick=()=>requestWrite("download",data,setTriggerValue);
@@ -226,7 +243,7 @@ def parse_request(value, scope):
         return None
     if not isinstance(req, dict) or set(req) != {"nonce", "scope", "kind"}:
         return None
-    if req["scope"] != scope or req["kind"] not in ("direct", "download"):
+    if req["scope"] != scope or req["kind"] not in ("direct", "download", "auto"):
         return None
     if not isinstance(req["nonce"], str) or not re.fullmatch(r"[a-f0-9]{32}", req["nonce"]):
         return None
@@ -239,6 +256,8 @@ def build_response(request, role, make_payload):
     result = {"nonce": request["nonce"], "scope": request["scope"]}
     try:
         payload, contract = make_payload()
+        if request["kind"] == "auto" and not contract:
+            raise ValueError("Basis specifico del contratto non verificato: invio automatico annullato.")
         if not isinstance(payload, bytes) or not 200 <= len(payload) <= MAX_BYTES:
             raise ValueError("CSV non valido o troppo grande")
         notes = [
@@ -263,11 +282,11 @@ def render_local(role, snapshot_key, make_payload):
     import streamlit as st
     global _COMPONENT
     if not hasattr(st.components, "v2"):
-        st.warning("Invio locale sperimentale richiede Streamlit 1.52 o superiore.")
+        st.warning("Invio locale richiede Streamlit 1.52 o superiore.")
         return
     if _COMPONENT is None:
         _COMPONENT = st.components.v2.component(
-            "serafini_mt4_local_transfer_v1", html=HTML, css=CSS, js=JS
+            "serafini_mt4_local_transfer_v2", html=HTML, css=CSS, js=JS
         )
     session = st.session_state.setdefault(SESSION, secrets.token_hex(16))
     scope = sha256((session + "|" + snapshot_key).encode()).hexdigest()
