@@ -255,8 +255,8 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                         export_context = "|".join((csv_sha256,
                             str(st.session_state.get("csv_gex_oi_source", "")),
                             str(st.session_state.get("csv_gex_iv_units", ""))))
-                        st.caption("INVIA A MT4: trasferimento automatico con l’assistente Windows locale. "
-                                   "Richiede MT4 v3.73 in modalità FileLocale.")
+                        st.caption("INVIA A MT4: scarica il CSV direttamente in MQL4/Files "
+                                   "con il profilo browser dedicato. MT4 v3.74: DownloadDiretto.")
                         render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
                     except Exception as local_exc:
                         st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
