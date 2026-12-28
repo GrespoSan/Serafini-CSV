@@ -250,12 +250,20 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                 st.session_state[f"serafini_selected_snapshot_{week}"] = store.filename
                 asia_panel = render(store, week, snaps, [], show_heading=False, selector_external=True)
                 if role == "admin" and asia_panel:
+                    try:
+                        from mt4_local import render_local
+                        export_context = "|".join((csv_sha256,
+                            str(st.session_state.get("csv_gex_oi_source", "")),
+                            str(st.session_state.get("csv_gex_iv_units", ""))))
+                        st.caption("INVIA A MT4: trasferimento automatico con l’assistente Windows locale. "
+                                   "Richiede MT4 v3.73 in modalità FileLocale.")
+                        render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
+                    except Exception as local_exc:
+                        st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
                     action_bar = st.container(horizontal=True, gap="small")
                     mt4_clicked = action_bar.button(
-                        "INVIA A MT4", type="primary", key="csv_mt4_send",
-                        help="Invia 100 strike reali per scadenza (50+50). "
-                             "Il nucleo Serafini 25+25 resta invariato; "
-                             "stesso feed manuale di SPX.",
+                        "INVIO CLOUD (Supabase)", key="csv_mt4_send",
+                        help="Alternativa cloud, richiede TrasportoFeed = CloudSupabase.",
                     )
                     try:
                         from daily_research_export import render_admin
@@ -279,17 +287,6 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                         except Exception as exc:
                             st.error("Invio MT4 non riuscito: " +
                                      (str(exc) if isinstance(exc, ValueError) else type(exc).__name__))
-                    with st.expander("Invio diretto a MT4 (sperimentale)", expanded=False):
-                        st.caption("Nessuna pubblicazione Supabase. Richiede Serafini MT4 v3.73 "
-                                   "in modalità FileLocale e la cartella MQL4/Files.")
-                        try:
-                            from mt4_local import render_local
-                            export_context = "|".join((csv_sha256,
-                                str(st.session_state.get("csv_gex_oi_source", "")),
-                                str(st.session_state.get("csv_gex_iv_units", ""))))
-                            render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
-                        except Exception as local_exc:
-                            st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
             else:
                 photo_day = render_market(upload, symbol, equity)
         except (InvalidLocalSnapshot, InvalidCboeCSV, ValueError) as exc:
