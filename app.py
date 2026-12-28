@@ -115,6 +115,32 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
+
+def prepare_mt4_payload(asia_panel):
+    from mt4_manual import build_feed
+    from mt4_contract_basis import fetch_contract_basis
+    contract_basis = None
+    try:
+        contract_basis = fetch_contract_basis(
+            asia_panel["snapshot"], asia_panel["basis_info"],
+            api_key=st.secrets.get("MASSIVE_API_KEY"),
+        )
+    except Exception as basis_exc:
+        # Keep the existing manual publication usable by v3.71.
+        # v3.72 never assumes the continuous basis is the exact contract.
+        st.warning("Basis contratto MT4 N/D: pubblicazione legacy, "
+                   "richiede un basis verificato (o fallback Edge abilitato). "
+                   + (str(basis_exc)[:180] if isinstance(basis_exc, ValueError) else type(basis_exc).__name__))
+    payload = build_feed(
+        asia_panel["snapshot"], asia_panel["reference_spx"],
+        asia_panel["es_spx_basis"], asia_panel["basis_info"],
+        st.session_state.get("csv_gex_current_source"),
+        st.session_state.get("csv_gex_last_report"),
+        st.session_state.get("csv_gex_iv_units", ""),
+        contract_basis=contract_basis,
+    )
+    return payload, contract_basis
+
 asia_panel = None
 photo_day = None
 upload = None
@@ -238,28 +264,8 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                         st.warning("Daily Research Lab non disponibile: " + type(research_exc).__name__)
                     if mt4_clicked:
                         try:
-                            from mt4_manual import build_feed, publish, ManualStore
-                            from mt4_contract_basis import fetch_contract_basis
-                            contract_basis = None
-                            try:
-                                contract_basis = fetch_contract_basis(
-                                    asia_panel["snapshot"], asia_panel["basis_info"],
-                                    api_key=st.secrets.get("MASSIVE_API_KEY"),
-                                )
-                            except Exception as basis_exc:
-                                # Keep the existing manual publication usable by v3.71.
-                                # v3.72 never assumes the continuous basis is the exact contract.
-                                st.warning("Basis contratto MT4 N/D: pubblicazione legacy, "
-                                           "richiede un basis verificato (o fallback Edge abilitato). "
-                                           + (str(basis_exc)[:180] if isinstance(basis_exc, ValueError) else type(basis_exc).__name__))
-                            payload = build_feed(
-                                asia_panel["snapshot"], asia_panel["reference_spx"],
-                                asia_panel["es_spx_basis"], asia_panel["basis_info"],
-                                st.session_state.get("csv_gex_current_source"),
-                                st.session_state.get("csv_gex_last_report"),
-                                st.session_state.get("csv_gex_iv_units", ""),
-                                contract_basis=contract_basis,
-                            )
+                            from mt4_manual import publish, ManualStore
+                            payload, contract_basis = prepare_mt4_payload(asia_panel)
                             target = ManualStore(st.secrets.get("SUPABASE_URL"),
                                                  st.secrets.get("SUPABASE_SERVICE_ROLE_KEY"))
                             publish(target, payload, role)
@@ -273,6 +279,17 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                         except Exception as exc:
                             st.error("Invio MT4 non riuscito: " +
                                      (str(exc) if isinstance(exc, ValueError) else type(exc).__name__))
+                    with st.expander("Invio diretto a MT4 (sperimentale)", expanded=False):
+                        st.caption("Nessuna pubblicazione Supabase. Richiede Serafini MT4 v3.73 "
+                                   "in modalità FileLocale e la cartella MQL4/Files.")
+                        try:
+                            from mt4_local import render_local
+                            export_context = "|".join((csv_sha256,
+                                str(st.session_state.get("csv_gex_oi_source", "")),
+                                str(st.session_state.get("csv_gex_iv_units", ""))))
+                            render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
+                        except Exception as local_exc:
+                            st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
             else:
                 photo_day = render_market(upload, symbol, equity)
         except (InvalidLocalSnapshot, InvalidCboeCSV, ValueError) as exc:
