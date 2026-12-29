@@ -71,20 +71,20 @@ st.markdown("""
     font-weight: 700 !important;
 }
 /* Pulsante Research Lab: distinto da MT4, solo nel widget amministratore. */
-.st-key-research_send button:not(:disabled) {
+.st-key-csv_mt4_send button:not(:disabled), .st-key-research_send button:not(:disabled) {
     background: #18834b !important;
     border-color: #18834b !important;
     color: #ffffff !important;
 }
-.st-key-research_send button:not(:disabled) p,
-.st-key-research_send button:not(:disabled) span {
+.st-key-csv_mt4_send button:not(:disabled) p, .st-key-research_send button:not(:disabled) p,
+.st-key-csv_mt4_send button:not(:disabled) span, .st-key-research_send button:not(:disabled) span {
     color: #ffffff !important;
 }
-.st-key-research_send button:not(:disabled):hover {
+.st-key-csv_mt4_send button:not(:disabled):hover, .st-key-research_send button:not(:disabled):hover {
     background: #136c3e !important;
     border-color: #136c3e !important;
 }
-.st-key-research_send button:focus-visible {
+.st-key-csv_mt4_send button:focus-visible, .st-key-research_send button:focus-visible {
     outline: 2px solid #65d99b !important;
     outline-offset: 3px;
 }
@@ -250,20 +250,9 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                 st.session_state[f"serafini_selected_snapshot_{week}"] = store.filename
                 asia_panel = render(store, week, snaps, [], show_heading=False, selector_external=True)
                 if role == "admin" and asia_panel:
-                    try:
-                        from mt4_local import render_local
-                        export_context = "|".join((csv_sha256,
-                            str(st.session_state.get("csv_gex_oi_source", "")),
-                            str(st.session_state.get("csv_gex_iv_units", ""))))
-                        st.caption("INVIA A MT4: scarica il CSV direttamente in MQL4/Files "
-                                   "con il profilo browser dedicato. MT4 v3.74: DownloadDiretto.")
-                        render_local(role, export_context, lambda: prepare_mt4_payload(asia_panel))
-                    except Exception as local_exc:
-                        st.warning("Invio locale non disponibile: " + type(local_exc).__name__)
                     action_bar = st.container(horizontal=True, gap="small")
                     mt4_clicked = action_bar.button(
-                        "INVIO CLOUD (Supabase)", key="csv_mt4_send",
-                        help="Alternativa cloud, richiede TrasportoFeed = CloudSupabase.",
+                        "INVIA A MT4", key="csv_mt4_send",
                     )
                     try:
                         from daily_research_export import render_admin
@@ -277,7 +266,10 @@ with st.expander("ANALISI NET GAMMA", expanded=True):
                             target = ManualStore(st.secrets.get("SUPABASE_URL"),
                                                  st.secrets.get("SUPABASE_SERVICE_ROLE_KEY"))
                             publish(target, payload, role)
-                            st.success("CSV manuale pubblicato e verificato nel feed privato MT4.")
+                            if contract_basis is not None:
+                                st.success("CSV inviato e verificato su Supabase. MT4 lo richiede al prossimo controllo.")
+                            else:
+                                st.warning("CSV pubblicato, ma basis del contratto non disponibile: MT4 potrebbe non visualizzare i livelli.")
                             if contract_basis is not None:
                                 st.caption(f"Basis MT4 autonomo {contract_basis['contract']}: "
                                            f"{contract_basis['basis']:+.2f} pt · seduta {contract_basis['reference_date']} "
